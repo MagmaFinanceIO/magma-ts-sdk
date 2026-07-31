@@ -3,7 +3,7 @@ import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import { Transaction } from '@mysten/sui/transactions'
 import BN from 'bn.js'
 import '../src/modules/positionModule'
-import { ClmmpoolsError, UtilsErrorCode } from '../src/errors/errors'
+import { AlmmStrategyCode, ClmmpoolsError, UtilsErrorCode } from '../src/errors/errors'
 import { CoinAssist } from '../src/math/CoinAssist'
 import { MagmaClmmSDK, type SdkOptions } from '../src/sdk'
 import { convertScientificToDecimal, fromDecimalsAmount, toDecimalsAmount } from '../src/utils/numbers'
@@ -58,10 +58,21 @@ function moveCalls(transaction: Transaction): any[] {
 }
 
 describe('May 2026 magma-clmm-sdk compatibility migration', () => {
-  test('preserves integer precision and scientific-notation conversion', () => {
+  test('preserves integer precision', () => {
     expect(toDecimalsAmount('1.23456789', 6)).toBe('1234567')
     expect(fromDecimalsAmount('1234567', 6)).toBe('1.234567')
-    expect(convertScientificToDecimal('1.25e-7', 9)).toBe('0.000000125')
+  })
+
+  test.each([
+    ['1.25e-7', 9, '0.000000125'],
+    ['-1.25e-7', 9, '-0.000000125'],
+    ['12.5e-1', 9, '1.25'],
+    ['1e-0', 9, '1'],
+    ['1.25e+2', 9, '125'],
+    ['1.25e1', 9, '12.5'],
+    ['1.2345e-1', 3, '0.123'],
+  ])('converts scientific notation %s without changing its value', (value, precision, expected) => {
+    expect(convertScientificToDecimal(value, precision)).toBe(expected)
   })
 
   test('consumes each matching multi-coin input once and reports a typed miss', () => {
@@ -159,6 +170,71 @@ describe('May 2026 magma-clmm-sdk compatibility migration', () => {
     expect(moveCalls(shrink)).toEqual(
       expect.arrayContaining([expect.objectContaining({ module: 'almm_script', function: 'shrink_position_reward2' })])
     )
+  })
+
+  test('uses the contract function name for three-reward queries', async () => {
+    const sdk = buildSdk()
+    const transaction = await (sdk.Almm as any)._getEarnedRewards({
+      pool_id: id('3'),
+      position_id: id('4'),
+      coin_a: COIN_A,
+      coin_b: COIN_B,
+      rewards_token: [COIN_A, COIN_B, COIN_A],
+    })
+
+    expect(moveCalls(transaction)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ module: 'almm_script', function: 'earned_reward3' })])
+    )
+  })
+
+  test('rejects unsupported reward counts before building ALMM calls', async () => {
+    const sdk = buildSdk()
+    const rewards_token = [COIN_A, COIN_B, COIN_A, COIN_B]
+    const expectedError = {
+      errorCode: AlmmStrategyCode.InvalidParams,
+      message: 'ALMM supports at most 3 reward tokens; received 4',
+    }
+    const raiseTx = new Transaction()
+    const common = {
+      pool_id: id('3'),
+      position_id: id('4'),
+      coin_a: COIN_A,
+      coin_b: COIN_B,
+      rewards_token,
+    }
+
+    await expect(
+      sdk.Almm.addLiquidityByStrategy(
+        {
+          pair: id('3'),
+          positionId: id('4'),
+          bin_step: 5,
+          coinTypeA: COIN_A,
+          coinTypeB: COIN_B,
+          amountATotal: '100',
+          amountBTotal: '100',
+          fixCoinA: true,
+          fixCoinB: true,
+          strategy: 0,
+          min_bin: -10,
+          max_bin: 10,
+          active_bin: 0,
+          slippage: 50,
+          receiver: OWNER,
+          rewards_token,
+          coin_object_id_a: raiseTx.object(id('5')),
+          coin_object_id_b: raiseTx.object(id('6')),
+        },
+        raiseTx
+      )
+    ).rejects.toMatchObject(expectedError)
+    await expect(sdk.Almm.burnPosition(common)).rejects.toMatchObject(expectedError)
+    await expect(sdk.Almm.shrinkPosition({ ...common, delta_percentage: 5000 })).rejects.toMatchObject(expectedError)
+    await expect(sdk.Almm.collectFeeAndReward(common)).rejects.toMatchObject(expectedError)
+    await expect(sdk.Almm.collectReward(common)).rejects.toMatchObject(expectedError)
+    await expect(sdk.Almm.getEarnedRewards([common])).rejects.toMatchObject(expectedError)
+    await expect((sdk.Almm as any)._getEarnedRewards(common)).rejects.toMatchObject(expectedError)
+    expect(moveCalls(raiseTx)).toHaveLength(0)
   })
 
   test('keeps protected and unprotected SUI gas-adjustment builders separated', async () => {

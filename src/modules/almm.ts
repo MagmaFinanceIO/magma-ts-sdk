@@ -53,9 +53,19 @@ import {
 import { CLOCK_ADDRESS, AlmmScript, getPackagerConfigs, SuiResource, Rewarder } from '../types'
 import { MagmaClmmSDK } from '../sdk'
 import { IModule } from '../interfaces/IModule'
-import { ClmmpoolsError, MathErrorCode, PositionErrorCode, TypesErrorCode } from '../errors/errors'
+import { AlmmStrategyCode, ClmmpoolsError, MathErrorCode, PositionErrorCode, TypesErrorCode } from '../errors/errors'
 
 const U64_MAX_VALUE = BigInt('18446744073709551615')
+const MAX_ALMM_REWARD_TOKENS = 3
+
+function validateRewardCount(rewardsToken: readonly string[]): void {
+  if (rewardsToken.length > MAX_ALMM_REWARD_TOKENS) {
+    throw new ClmmpoolsError(
+      `ALMM supports at most ${MAX_ALMM_REWARD_TOKENS} reward tokens; received ${rewardsToken.length}`,
+      AlmmStrategyCode.InvalidParams
+    )
+  }
+}
 
 function normalizeU64Amount(value: U64Amount, fieldName: string): string {
   if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'bigint') {
@@ -370,6 +380,7 @@ export class AlmmModule implements IModule {
   }
 
   async addLiquidityByStrategy(params: RaiseByStrategyParams, tx = new Transaction()): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     return this.raisePositionByStrategy(params, tx, params.rewards_token.length > 0)
   }
 
@@ -458,6 +469,7 @@ export class AlmmModule implements IModule {
   }
 
   async burnPosition(params: AlmmBurnPositionParams, tx = new Transaction()): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     tx.setSender(this.sdk.senderAddress)
 
     const { integrate, clmm_pool, almm_pool } = this.sdk.sdkOptions
@@ -481,6 +493,7 @@ export class AlmmModule implements IModule {
   }
 
   async shrinkPosition(params: AlmmShrinkPosition): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     const tx = new Transaction()
     tx.setSender(this.sdk.senderAddress)
 
@@ -584,6 +597,7 @@ export class AlmmModule implements IModule {
   }
 
   async collectFeeAndReward(params: AlmmCollectRewardParams & AlmmCollectFeeParams, tx?: Transaction): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     if (!tx) {
       tx = new Transaction()
     }
@@ -595,6 +609,7 @@ export class AlmmModule implements IModule {
   }
 
   async collectReward(params: AlmmCollectRewardParams, transaction?: Transaction): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     const tx = transaction || new Transaction()
     tx.setSender(this.sdk.senderAddress)
 
@@ -937,7 +952,7 @@ export class AlmmModule implements IModule {
         tx
       )
       if (pool_reward_coins.has(item.pool) && pool_reward_coins.get(item.pool)?.length !== 0) {
-        this._getEarnedRewards(
+        await this._getEarnedRewards(
           {
             pool_id: item.pool,
             position_id: item.pos_object_id,
@@ -1275,6 +1290,7 @@ export class AlmmModule implements IModule {
   }
 
   async getEarnedRewards(params: AlmmRewardsParams[]): Promise<AlmmEventEarnedRewards[]> {
+    params.forEach((param) => validateRewardCount(param.rewards_token))
     let tx = new Transaction()
     let hasRewardRequest = false
     for (const param of params) {
@@ -1290,6 +1306,7 @@ export class AlmmModule implements IModule {
   }
 
   private async _getEarnedRewards(params: AlmmRewardsParams, tx?: Transaction): Promise<Transaction> {
+    validateRewardCount(params.rewards_token)
     tx = tx || new Transaction()
     const { integrate } = this.sdk.sdkOptions
 
@@ -1297,7 +1314,9 @@ export class AlmmModule implements IModule {
 
     const args = [tx.object(params.pool_id), tx.object(params.position_id), tx.object(CLOCK_ADDRESS)]
     let target = `${integrate.published_at}::${AlmmScript}::earned_rewards`
-    if (params.rewards_token.length > 1) {
+    if (params.rewards_token.length === 3) {
+      target = `${integrate.published_at}::${AlmmScript}::earned_reward3`
+    } else if (params.rewards_token.length > 1) {
       target = `${integrate.published_at}::${AlmmScript}::earned_rewards${params.rewards_token.length}`
     }
 

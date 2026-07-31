@@ -33,70 +33,34 @@ export function fromDecimalsAmount(amount: number | string, decimals: number | s
     .toString()
 }
 
-const fixDEAdd = (num: string, precision: number, autoFix = true): string => {
-  if (num === '0') {
-    if (!precision || !autoFix) return '0'
-    return '0.'.padEnd(precision + 2, '0')
-  }
-
-  const number = Number.parseFloat(num)
-  const negative = number < 0
-  const unsigned = negative ? num.slice(1) : num
-  let result = unsigned
-
-  if (unsigned.toLowerCase().includes('e')) {
-    const parts = unsigned.match(/(\d+?)(?:\.(\d*))?e([+-])(\d+)/i)
-    if (!parts) return num
-
-    const left = parts[1] || '0'
-    const right = parts[2] || ''
-    const direction = parts[3]
-    const exponent = Number.parseInt(parts[4], 10)
-    let digits = ''
-    let remainder = right.substring(exponent)
-    if (remainder) remainder = `.${remainder}`
-
-    if (direction !== '-') {
-      for (let i = 0; i < exponent; i += 1) digits += right[i] || '0'
-      result = left + digits + remainder
-    } else {
-      let integer = '0'
-      for (let i = 0; i < exponent; i += 1) {
-        digits = (left[left.length - i - 1] || '0') + digits
-      }
-      if (left.length > exponent) integer = left.substring(0, left.length - exponent)
-      result = `${integer}.${digits}${right}`
-    }
-  }
-
-  if (precision && autoFix) {
-    let fixed = `${result.split('.')[0]}.`
-    const fraction = result.split('.')[1] || ''
-    for (let i = 0; i < precision; i += 1) fixed += fraction[i] || '0'
-    result = fixed
-  }
-
-  return `${negative ? '-' : ''}${result}`
-}
-
 export function convertScientificToDecimal(numStr?: string, precision = 9): string {
   if (numStr === undefined) return ''
 
-  const normalized = numStr.toLowerCase()
-  if (!normalized.includes('e')) return numStr
-  if (normalized.includes('+')) return fixDEAdd(normalized, precision)
+  const match = numStr.match(/^([+-]?)(\d+)(?:\.(\d*))?[eE]([+-]?\d+)$/)
+  if (!match) return numStr
 
-  const [base, exponentString] = normalized.split('e')
-  let integerPart = base
-  const exponent = Math.abs(Number.parseInt(exponentString, 10))
-  let zeros = ''
-  let integerLength = integerPart.length
+  const [, sign, whole, fraction = '', exponentString] = match
+  const exponent = Number(exponentString)
+  if (!Number.isSafeInteger(exponent)) return numStr
 
-  if (base.includes('.')) {
-    const [whole, fraction] = base.split('.')
-    integerPart = whole + fraction
-    integerLength = whole.length
+  const digits = whole + fraction
+  const decimalIndex = whole.length + exponent
+  let integerPart: string
+  let fractionPart: string
+
+  if (decimalIndex <= 0) {
+    integerPart = '0'
+    fractionPart = `${'0'.repeat(-decimalIndex)}${digits}`
+  } else if (decimalIndex >= digits.length) {
+    integerPart = `${digits}${'0'.repeat(decimalIndex - digits.length)}`
+    fractionPart = ''
+  } else {
+    integerPart = digits.slice(0, decimalIndex)
+    fractionPart = digits.slice(decimalIndex)
   }
-  for (let i = 0; i < exponent - integerLength; i += 1) zeros += '0'
-  return `0.${zeros}${integerPart}`.slice(0, precision + 2)
+
+  const fractionLimit = Math.max(0, Math.trunc(precision))
+  fractionPart = fractionPart.slice(0, fractionLimit)
+  const result = fractionPart.length > 0 ? `${integerPart}.${fractionPart}` : integerPart
+  return sign === '-' ? `-${result}` : result
 }
