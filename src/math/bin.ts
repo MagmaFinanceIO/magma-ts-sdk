@@ -1,5 +1,5 @@
-import Decimal from 'decimal.js'
 import { get_price_x128_from_real_id, get_real_id_from_price_x128 } from '@magmaprotocol/calc_almm'
+import Decimal from '../utils/decimal'
 
 export class BinMath {
   static getPriceOfBinByBinId(binId: number, binStep: number, decimalsA: number, decimalsB: number): Decimal {
@@ -16,7 +16,7 @@ export class BinMath {
         .mul(tenDec.pow(decimalsB - decimalsA))
         .mul(twoDec.pow(128))
         .toDecimalPlaces(0)
-        .toString(),
+        .toFixed(0),
       binStep
     )
     return realid

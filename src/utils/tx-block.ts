@@ -31,7 +31,7 @@ export class TxBlock {
     }
 
     for (const recipient of recipients) {
-      if (!checkInvalidSuiAddress(recipient) === false) {
+      if (!checkInvalidSuiAddress(recipient)) {
         throw new ClmmpoolsError('Invalid recipient address', UtilsErrorCode.InvalidRecipientAddress)
       }
     }
@@ -54,7 +54,7 @@ export class TxBlock {
    * @returns this
    */
   transferSui(recipient: string, amount: number) {
-    if (!checkInvalidSuiAddress(recipient) === false) {
+    if (!checkInvalidSuiAddress(recipient)) {
       throw new ClmmpoolsError('Invalid recipient address', UtilsErrorCode.InvalidRecipientAddress)
     }
 
@@ -70,7 +70,7 @@ export class TxBlock {
    * @deprecated use transferAndDestoryZeroCoin instead
    */
   transferCoin(recipient: string, amount: number, coinObjectIds: string[]) {
-    if (!checkInvalidSuiAddress(recipient) === false) {
+    if (!checkInvalidSuiAddress(recipient)) {
       throw new ClmmpoolsError('Invalid recipient address', UtilsErrorCode.InvalidRecipientAddress)
     }
 

@@ -9,6 +9,7 @@ import { SuiAddressType, SuiResource } from '../types/sui'
 import { CachedContent, cacheTime24h, cacheTime5min, getFutureTime } from '../utils/cachedContent'
 import { extractStructTagFromType, fixCoinType, normalizeCoinType } from '../utils/contracts'
 import { getObjectFields, getObjectId, getObjectPreviousTransactionDigest, getObjectType } from '../utils/objects'
+import { getMoveIdValue, getMoveTypeName, unwrapMoveValue } from '../utils/common'
 
 /**
  * Helper class to help interact with clmm pool and coin and launchpad pool config.
@@ -179,16 +180,17 @@ export class ConfigModule implements IModule {
   private buildCoinConfig(object: SuiObjectResponse, transformExtensions = true) {
     let fields = getObjectFields(object)
 
-    fields = fields.value.fields
+    fields = unwrapMoveValue(fields.value)
     const coin: any = { ...fields }
 
     coin.id = getObjectId(object)
-    coin.address = extractStructTagFromType(fields.coin_type.fields.name).full_address
+    coin.address = extractStructTagFromType(getMoveTypeName(fields.coin_type)).full_address
     if (fields.pyth_id) {
       coin.pyth_id = normalizeSuiObjectId(fields.pyth_id)
     }
 
-    this.transformExtensions(coin, fields.extension_fields.fields.contents, transformExtensions)
+    const extensionContents = unwrapMoveValue(fields.extension_fields)?.contents ?? []
+    this.transformExtensions(coin, extensionContents, transformExtensions)
 
     delete coin.coin_type
     return coin
@@ -249,13 +251,14 @@ export class ConfigModule implements IModule {
 
   private buildClmmPoolConfig(object: SuiObjectResponse, transformExtensions = true) {
     let fields = getObjectFields(object)
-    fields = fields.value.fields
+    fields = unwrapMoveValue(fields.value)
     const pool: any = { ...fields }
 
     pool.id = getObjectId(object)
     pool.pool_address = normalizeSuiObjectId(fields.pool_address)
 
-    this.transformExtensions(pool, fields.extension_fields.fields.contents, transformExtensions)
+    const extensionContents = unwrapMoveValue(fields.extension_fields)?.contents ?? []
+    this.transformExtensions(pool, extensionContents, transformExtensions)
     return pool
   }
 
@@ -314,21 +317,25 @@ export class ConfigModule implements IModule {
 
   private buildLaunchpadPoolConfig(object: SuiObjectResponse, transformExtensions = true) {
     let fields = getObjectFields(object)
-    fields = fields.value.fields
+    fields = unwrapMoveValue(fields.value)
     const pool: any = { ...fields }
 
     pool.id = getObjectId(object)
     pool.pool_address = normalizeSuiObjectId(fields.pool_address)
 
-    this.transformExtensions(pool, fields.extension_fields.fields.contents, transformExtensions)
+    const extensionContents = unwrapMoveValue(fields.extension_fields)?.contents ?? []
+    this.transformExtensions(pool, extensionContents, transformExtensions)
     const social_medias: {
       name: string
       link: string
     }[] = []
-    fields.social_media.fields.contents.forEach((item: any) => {
+    const socialContents = unwrapMoveValue(fields.social_media)?.contents ?? []
+    socialContents.forEach((rawItem: any) => {
+      const item = unwrapMoveValue(rawItem)
+      const val = unwrapMoveValue(item?.value)
       social_medias.push({
-        name: item.fields.value.fields.name,
-        link: item.fields.value.fields.link,
+        name: val?.name,
+        link: val?.link,
       })
     })
     pool.social_media = social_medias
@@ -343,9 +350,10 @@ export class ConfigModule implements IModule {
 
   private transformExtensions(coin: any, dataArray: any[], transformExtensions = true) {
     const extensions: any[] = []
-    for (const item of dataArray) {
-      const { key } = item.fields
-      let { value } = item.fields
+    for (const rawItem of dataArray) {
+      const item = unwrapMoveValue(rawItem)
+      const { key } = item
+      let { value } = item
       if (key === 'labels') {
         try {
           const decodedValue = decodeURIComponent(Base64.decode(value))
@@ -451,13 +459,13 @@ export class ConfigModule implements IModule {
       const type = getObjectType(item) as string
       switch (extractStructTagFromType(type).name) {
         case 'ClmmPools':
-          tokenConfig.clmm_pools_handle = fields.pools.fields.id.id
+          tokenConfig.clmm_pools_handle = getMoveIdValue(fields.pools)
           break
         case 'CoinList':
-          tokenConfig.coin_list_handle = fields.coins.fields.id.id
+          tokenConfig.coin_list_handle = getMoveIdValue(fields.coins)
           break
         case 'LaunchpadPools':
-          tokenConfig.launchpad_pools_handle = fields.pools.fields.id.id
+          tokenConfig.launchpad_pools_handle = getMoveIdValue(fields.pools)
           break
         default:
           break

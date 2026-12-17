@@ -46,7 +46,7 @@ export class MathUtil {
   static shiftRightRoundUp(n: BN): BN {
     let result = n.shrn(64)
 
-    if (n.mod(U64_MAX).gt(ZERO)) {
+    if (n.and(U64_MAX).gt(ZERO)) {
       result = result.add(ONE)
     }
 
@@ -111,7 +111,7 @@ export class MathUtil {
     if (denom.eq(ZERO)) {
       throw new ClmmpoolsError('Devide by zero', MathErrorCode.DivideByZero)
     }
-    const n = n0.mul(n1.add(denom.shrn(1))).div(denom)
+    const n = n0.mul(n1).add(denom.shrn(1)).div(denom)
     if (this.isOverflow(n, limit)) {
       throw new ClmmpoolsError('Multiplication div overflow', MathErrorCode.MulDivOverflow)
     }

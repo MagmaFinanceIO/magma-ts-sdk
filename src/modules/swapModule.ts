@@ -1,6 +1,6 @@
 import BN from 'bn.js'
-import Decimal from 'decimal.js'
 import { Transaction, TransactionObjectArgument } from '@mysten/sui/transactions'
+import Decimal from '../utils/decimal'
 import {
   CalculateRatesParams,
   CalculateRatesResult,
@@ -124,12 +124,14 @@ export class SwapModule implements IModule {
    * @returns {Promise<SwapWithMultiPoolData>} A promise that resolves to the swap data.
    */
   async preSwapWithMultiPool(params: PreSwapWithMultiPoolParams) {
-    const { integrate, simulationAccount } = this.sdk.sdkOptions
+    const { clmm_pool, integrate, simulationAccount } = this.sdk.sdkOptions
     const tx = new Transaction()
+    const { global_config_id } = getPackagerConfigs(clmm_pool)
 
     const typeArguments = [params.coinTypeA, params.coinTypeB]
     for (let i = 0; i < params.poolAddresses.length; i += 1) {
       const args = [
+        tx.object(global_config_id),
         tx.object(params.poolAddresses[i]),
         tx.pure.bool(params.a2b),
         tx.pure.bool(params.byAmountIn),
@@ -182,7 +184,7 @@ export class SwapModule implements IModule {
           tempMaxAmount = amount
         }
       } else {
-        const amount = new BN(data.amount_out)
+        const amount = new BN(data.amount_in).add(new BN(data.fee_amount))
         if (amount.lt(tempMaxAmount)) {
           tempIndex = i
           tempMaxAmount = amount

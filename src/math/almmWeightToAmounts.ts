@@ -1,6 +1,6 @@
 import BN from 'bn.js'
-import Decimal from 'decimal.js'
 import { get_price_x128_from_real_id } from '@magmaprotocol/calc_almm'
+import Decimal from '../utils/decimal'
 
 export function getPriceOfBinByBinId(binId: number, binStep: number): Decimal {
   const twoDec = new Decimal(2)

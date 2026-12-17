@@ -415,6 +415,18 @@ export class MagmaClmmSDK {
   }
 
   /**
+   * Fetch coin assets for a specific set of coin types in parallel, avoiding full-wallet scans.
+   */
+  async getOwnerCoinAssetsForTypes(suiAddress: string, coinTypes: string[], forceRefresh = true): Promise<CoinAsset[]> {
+    const uniqueTypes = Array.from(new Set(coinTypes.filter((coinType) => Boolean(coinType))))
+    if (uniqueTypes.length === 0) {
+      return []
+    }
+    const perTypeCoins = await Promise.all(uniqueTypes.map((coinType) => this.getOwnerCoinAssets(suiAddress, coinType, forceRefresh)))
+    return perTypeCoins.flat()
+  }
+
+  /**
    * Gets all coin balances for the given owner and coin type.
    *
    * @param suiAddress The address of the owner.

@@ -28,8 +28,7 @@ import { ClmmpoolsError, PoolErrorCode, PositionErrorCode } from '../errors/erro
  */
 export function secretKeyToEd25519Keypair(secretKey: string | Uint8Array, ecode: 'hex' | 'base64' = 'hex'): Ed25519Keypair {
   if (secretKey instanceof Uint8Array) {
-    const key = Buffer.from(secretKey)
-    return Ed25519Keypair.fromSecretKey(new Uint8Array(key))
+    return Ed25519Keypair.fromSecretKey(new Uint8Array(secretKey))
   }
 
   const hexKey = ecode === 'hex' ? fromHex(secretKey) : fromBase64(secretKey)
@@ -44,8 +43,7 @@ export function secretKeyToEd25519Keypair(secretKey: string | Uint8Array, ecode:
  */
 export function secretKeyToSecp256k1Keypair(secretKey: string | Uint8Array, ecode: 'hex' | 'base64' = 'hex'): Secp256k1Keypair {
   if (secretKey instanceof Uint8Array) {
-    const key = Buffer.from(secretKey)
-    return Secp256k1Keypair.fromSecretKey(new Uint8Array(key))
+    return Secp256k1Keypair.fromSecretKey(new Uint8Array(secretKey))
   }
   const hexKey = ecode === 'hex' ? fromHex(secretKey) : fromBase64(secretKey)
   return Secp256k1Keypair.fromSecretKey(hexKey)
@@ -69,11 +67,11 @@ function buildPoolName(coin_type_a: string, coin_type_b: string, tick_spacing: s
  * @param {SuiObjectResponse} objects - The SuiObjectResponse containing information about the pool.
  * @returns {Pool} - The built Pool object.
  */
-function unwrapMoveValue(value: any): any {
+export function unwrapMoveValue(value: any): any {
   return value && typeof value === 'object' && 'fields' in value ? value.fields : value
 }
 
-function getMoveIdValue(value: any): string {
+export function getMoveIdValue(value: any): string {
   const unwrapped = unwrapMoveValue(value)
   if (typeof unwrapped === 'string') return unwrapped
   const id = unwrapMoveValue(unwrapped?.id ?? unwrapped)
@@ -81,13 +79,13 @@ function getMoveIdValue(value: any): string {
   return id?.id ?? ''
 }
 
-function getMoveTypeName(value: any): string {
+export function getMoveTypeName(value: any): string {
   const unwrapped = unwrapMoveValue(value)
   const name = typeof unwrapped === 'string' ? unwrapped : unwrapped?.name ?? ''
   return name.includes('::') && !name.startsWith('0x') ? `0x${name}` : name
 }
 
-function getMoveBits(value: any): string | number | bigint {
+export function getMoveBits(value: any): string | number | bigint {
   const unwrapped = unwrapMoveValue(value)
   return unwrapped && typeof unwrapped === 'object' && 'bits' in unwrapped ? unwrapped.bits : unwrapped
 }
@@ -337,13 +335,16 @@ export function buildTickData(objects: SuiObjectResponse): TickData {
   }
 
   const fields = getObjectFields(objects)
-
-  const valueItem = fields.value.fields.value.fields
+  const outerValue = unwrapMoveValue(fields?.value)
+  const valueItem = unwrapMoveValue(outerValue?.value ?? outerValue)
+  if (!valueItem) {
+    throw new ClmmpoolsError(`Tick not exists. Invalid tick fields for ${getObjectId(objects)}`, PoolErrorCode.InvalidTickObject)
+  }
   const possition: TickData = {
     objectId: getObjectId(objects),
-    index: asIntN(BigInt(valueItem.index.fields.bits)),
+    index: asIntN(BigInt(getMoveBits(valueItem.index))),
     sqrtPrice: new BN(valueItem.sqrt_price),
-    liquidityNet: new BN(valueItem.liquidity_net.fields.bits),
+    liquidityNet: new BN(String(getMoveBits(valueItem.liquidity_net))),
     liquidityGross: new BN(valueItem.liquidity_gross),
     feeGrowthOutsideA: new BN(valueItem.fee_growth_outside_a),
     feeGrowthOutsideB: new BN(valueItem.fee_growth_outside_b),
@@ -373,9 +374,9 @@ export function buildTickDataByEvent(fields: any): TickData {
   }
 
   // It's assumed that asIntN is a function that converts a BigInt to an integer.
-  const index = asIntN(BigInt(fields.index.bits))
+  const index = asIntN(BigInt(getMoveBits(fields.index)))
   const sqrtPrice = new BN(fields.sqrt_price)
-  const liquidityNet = new BN(fields.liquidity_net.bits)
+  const liquidityNet = new BN(String(getMoveBits(fields.liquidity_net)))
   const liquidityGross = new BN(fields.liquidity_gross)
   const feeGrowthOutsideA = new BN(fields.fee_growth_outside_a)
   const feeGrowthOutsideB = new BN(fields.fee_growth_outside_b)

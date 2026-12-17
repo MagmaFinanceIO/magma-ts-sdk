@@ -17,7 +17,7 @@ import {
   getPackagerConfigs,
   Voter,
 } from '../types'
-import { checkInvalidSuiAddress, extractStructTagFromType, getObjectFields } from '../utils'
+import { checkInvalidSuiAddress, extractStructTagFromType, getMoveIdValue, getObjectFields } from '../utils'
 import { IModule } from '../interfaces/IModule'
 import { MagmaClmmSDK } from '../sdk'
 import { TransactionUtil } from '../utils/transaction-util'
@@ -301,9 +301,10 @@ export class LockModule implements IModule {
     for (const item of ownerRes.data as any[]) {
       try {
         const { fields } = item.data.content
-        const aLockSummary = await this.aLockSummary(fields.id.id)
+        const lockId = getMoveIdValue(fields.id) || item.data?.objectId
+        const aLockSummary = await this.aLockSummary(lockId)
         const lockInfo: LockInfo = {
-          lock_id: fields.id.id,
+          lock_id: lockId,
           amount: fields.amount,
           start: fields.start,
           end: fields.end,
@@ -352,7 +353,7 @@ export class LockModule implements IModule {
 
     for (const item of ownerRes.data as any[]) {
       const { fields } = item.data.content
-      const lock_id = fields.id.id
+      const lock_id = getMoveIdValue(fields.id) || item.data?.objectId
 
       // pool => coin...
       const votingRewards = new Map<string, Coin[]>() // pool => rewardTokens
@@ -407,10 +408,11 @@ export class LockModule implements IModule {
     for (const item of ownerRes.data as any[]) {
       try {
         const { fields } = item.data.content
+        const lockId = getMoveIdValue(fields.id) || item.data?.objectId
 
-        const aLockSummary = await this.aLockSummary(fields.id.id)
-        const poolIncentiveTokens = await this.getVotingBribeRewardTokens(fields.id.id)
-        const poolFeeTokens = await this.getVotingFeeRewardTokens(fields.id.id)
+        const aLockSummary = await this.aLockSummary(lockId)
+        const poolIncentiveTokens = await this.getVotingBribeRewardTokens(lockId)
+        const poolFeeTokens = await this.getVotingFeeRewardTokens(lockId)
 
         const incentiveTokens: string[] = []
         poolIncentiveTokens.forEach((value) => {
@@ -423,7 +425,7 @@ export class LockModule implements IModule {
         })
 
         // coin => pool => amount
-        const poolIncentiveRewards = await this.getPoolIncentiveRewards(fields.id.id, incentiveTokens)
+        const poolIncentiveRewards = await this.getPoolIncentiveRewards(lockId, incentiveTokens)
         const votingRewards = new Map<string, Coin[]>() // pool => rewardTokens
         poolIncentiveRewards.forEach((value, coin) => {
           value.forEach((amount, pool) => {
@@ -438,7 +440,7 @@ export class LockModule implements IModule {
           })
         })
 
-        const poolFeeRewards = await this.getPoolFeeRewards(fields.id.id, feeTokens)
+        const poolFeeRewards = await this.getPoolFeeRewards(lockId, feeTokens)
         // const feeRewards = new Map<string, Coin[]>()
         poolFeeRewards.forEach((value, coin) => {
           value.forEach((amount, pool) => {
@@ -454,7 +456,7 @@ export class LockModule implements IModule {
         })
 
         const lockInfo: LockInfo = {
-          lock_id: fields.id.id,
+          lock_id: lockId,
           amount: fields.amount,
           start: fields.start,
           end: fields.end,

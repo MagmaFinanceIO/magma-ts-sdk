@@ -1,17 +1,16 @@
 import BN from 'bn.js'
-import Decimal from 'decimal.js'
+import Decimal from '../utils/decimal'
 import { TickMath } from './tick'
 import { MathUtil } from './utils'
 
 const D365 = new BN(365)
 const H24 = new BN(24)
 const S3600 = new BN(3600)
-const B05 = new BN(0.5)
 
 export function estPoolAPR(preBlockReward: BN, rewardPrice: BN, totalTradingFee: BN, totalLiquidityValue: BN): BN {
-  const annualRate = D365.mul(H24).mul(S3600).mul(B05)
+  const annualRate = D365.mul(H24).mul(S3600).div(new BN(2))
 
-  const APR = annualRate.mul(preBlockReward.mul(rewardPrice).add(totalTradingFee).div(totalLiquidityValue))
+  const APR = annualRate.mul(preBlockReward.mul(rewardPrice).add(totalTradingFee)).div(totalLiquidityValue)
 
   return APR
 }
@@ -104,7 +103,7 @@ export function estPositionAPRWithDeltaMethod(
   const posValidTVL = deltaX
     .div(new Decimal(10 ** decimalsA))
     .mul(coinAPrice)
-    .add(deltaY.div(new Decimal(10 ** decimalsB).mul(coinBPrice)))
+    .add(deltaY.div(new Decimal(10 ** decimalsB)).mul(coinBPrice))
   const poolValidTVL = calculatePoolValidTVL(poolAmountA, poolAmountB, decimalsA, decimalsB, coinAPrice, coinBPrice)
   const posValidRate = posValidTVL.div(poolValidTVL)
 

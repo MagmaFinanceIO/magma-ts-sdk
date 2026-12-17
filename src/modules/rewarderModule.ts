@@ -39,11 +39,8 @@ export type PosRewarderResult = {
 export class RewarderModule implements IModule {
   protected _sdk: MagmaClmmSDK
 
-  private growthGlobal: BN[]
-
   constructor(sdk: MagmaClmmSDK) {
     this._sdk = sdk
-    this.growthGlobal = [ZERO, ZERO, ZERO]
   }
 
   get sdk() {
@@ -82,30 +79,38 @@ export class RewarderModule implements IModule {
    * @param {BN} currentTime The current time in seconds since the Unix epoch.
    * @returns {Promise<Pool>} A promise that resolves to the updated pool.
    */
-  private async updatePoolRewarder(poolID: string, currentTime: BN): Promise<Pool> {
-    // refresh pool rewarder
-    const currentPool: Pool = await this.sdk.Pool.getPool(poolID)
-    const lastTime = currentPool.rewarder_last_updated_time
-    currentPool.rewarder_last_updated_time = currentTime.toString()
-
-    if (Number(currentPool.liquidity) === 0 || currentTime.eq(new BN(lastTime))) {
-      return currentPool
+  private async updatePoolRewarder(poolID: string, currentTimeMs: BN): Promise<{ pool: Pool; growthGlobal: BN[] }> {
+    // refresh pool rewarder without mutating cached Pool or shared instance state
+    const cachedPool: Pool = await this.sdk.Pool.getPool(poolID)
+    const lastTimeSec = new BN(cachedPool.rewarder_last_updated_time)
+    const currentTimeSec = currentTimeMs.div(new BN(1000))
+    const pool: Pool = {
+      ...cachedPool,
+      rewarder_last_updated_time: currentTimeSec.toString(),
     }
-    const timeDelta = currentTime.div(new BN(1000)).sub(new BN(lastTime)).add(new BN(15))
-    const rewarderInfos: any = currentPool.rewarder_infos
+    const growthGlobal = (pool.rewarder_infos ?? []).map((info) => new BN(info.growth_global))
+    while (growthGlobal.length < 3) {
+      growthGlobal.push(ZERO)
+    }
+
+    if (new BN(pool.liquidity).isZero() || currentTimeSec.lte(lastTimeSec)) {
+      return { pool, growthGlobal }
+    }
+    const timeDelta = currentTimeSec.sub(lastTimeSec).add(new BN(15))
+    const rewarderInfos: any = pool.rewarder_infos
 
     for (let i = 0; i < rewarderInfos.length; i += 1) {
       const rewarderInfo = rewarderInfos[i]
       const rewarderGrowthDelta = MathUtil.checkMulDivFloor(
         timeDelta,
         new BN(rewarderInfo.emissions_per_second),
-        new BN(currentPool.liquidity),
+        new BN(pool.liquidity),
         128
       )
-      this.growthGlobal[i] = new BN(rewarderInfo.growth_global).add(new BN(rewarderGrowthDelta))
+      growthGlobal[i] = new BN(rewarderInfo.growth_global).add(new BN(rewarderGrowthDelta))
     }
 
-    return currentPool
+    return { pool, growthGlobal }
   }
 
   /**
@@ -118,8 +123,8 @@ export class RewarderModule implements IModule {
    * @deprecated This method is deprecated and may be removed in future versions. Use `sdk.Rewarder.fetchPosRewardersAmount()` instead.
    */
   async posRewardersAmount(poolID: string, positionHandle: string, positionID: string) {
-    const currentTime = Date.parse(new Date().toString())
-    const pool: Pool = await this.updatePoolRewarder(poolID, new BN(currentTime))
+    const currentTime = Date.now()
+    const { pool, growthGlobal } = await this.updatePoolRewarder(poolID, new BN(currentTime))
     const position = await this.sdk.Position.getPositionRewarders(positionHandle, positionID)
 
     if (position === undefined) {
@@ -127,10 +132,12 @@ export class RewarderModule implements IModule {
     }
 
     const ticksHandle = pool.ticks_handle
-    const tickLower = await this.sdk.Pool.getTickDataByIndex(ticksHandle, position.tick_lower_index)
-    const tickUpper = await this.sdk.Pool.getTickDataByIndex(ticksHandle, position.tick_upper_index)
+    const [tickLower, tickUpper] = await Promise.all([
+      this.sdk.Pool.getTickDataByIndex(ticksHandle, position.tick_lower_index),
+      this.sdk.Pool.getTickDataByIndex(ticksHandle, position.tick_upper_index),
+    ])
 
-    const amountOwed = this.posRewardersAmountInternal(pool, position, tickLower!, tickUpper!)
+    const amountOwed = this.posRewardersAmountInternal(pool, position, tickLower!, tickUpper!, growthGlobal)
     return amountOwed
   }
 
@@ -143,8 +150,8 @@ export class RewarderModule implements IModule {
    * @deprecated This method is deprecated and may be removed in future versions. Use `sdk.Rewarder.fetchPosRewardersAmount()` instead.
    */
   async poolRewardersAmount(accountAddress: string, poolID: string) {
-    const currentTime = Date.parse(new Date().toString())
-    const pool: Pool = await this.updatePoolRewarder(poolID, new BN(currentTime))
+    const currentTime = Date.now()
+    const { pool, growthGlobal } = await this.updatePoolRewarder(poolID, new BN(currentTime))
 
     const positions = await this.sdk.Position.getPositionList(accountAddress, [poolID])
     const tickDatas = await this.getPoolLowerAndUpperTicks(pool.ticks_handle, positions)
@@ -152,10 +159,11 @@ export class RewarderModule implements IModule {
     const rewarderAmount = [ZERO, ZERO, ZERO]
 
     for (let i = 0; i < positions.length; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
-      const posRewarderInfo: any = await this.posRewardersAmountInternal(pool, positions[i], tickDatas[0][i], tickDatas[1][i])
+      const posRewarderInfo: any = this.posRewardersAmountInternal(pool, positions[i], tickDatas[0][i], tickDatas[1][i], growthGlobal)
       for (let j = 0; j < 3; j += 1) {
-        rewarderAmount[j] = rewarderAmount[j].add(posRewarderInfo[j].amount_owed)
+        if (posRewarderInfo[j]) {
+          rewarderAmount[j] = rewarderAmount[j].add(posRewarderInfo[j].amount_owed)
+        }
       }
     }
 
@@ -170,10 +178,16 @@ export class RewarderModule implements IModule {
    * @param {TickData} tickUpper Upper tick data
    * @returns {RewarderAmountOwed[]}
    */
-  private posRewardersAmountInternal(pool: Pool, position: PositionReward, tickLower: TickData, tickUpper: TickData): RewarderAmountOwed[] {
+  private posRewardersAmountInternal(
+    pool: Pool,
+    position: PositionReward,
+    tickLower: TickData,
+    tickUpper: TickData,
+    growthGlobal: BN[]
+  ): RewarderAmountOwed[] {
     const tickLowerIndex = position.tick_lower_index
     const tickUpperIndex = position.tick_upper_index
-    const rewardersInside = getRewardInTickRange(pool, tickLower, tickUpper, tickLowerIndex, tickUpperIndex, this.growthGlobal)
+    const rewardersInside = getRewardInTickRange(pool, tickLower, tickUpper, tickLowerIndex, tickUpperIndex, growthGlobal)
 
     const growthInside = []
     const AmountOwed = []
@@ -232,18 +246,24 @@ export class RewarderModule implements IModule {
    * @returns {Promise<Record<string, RewarderAmountOwed[]>>} A Promise that resolves with the fetched position reward amount for the specified position object ids.
    */
   async batchFetchPositionRewarders(positionIDs: string[]): Promise<Record<string, RewarderAmountOwed[]>> {
-    const posRewardParamsList: FetchPosRewardParams[] = []
-    for (const id of positionIDs) {
-      const position = await this._sdk.Position.getPositionById(id, false)
-      const pool = await this._sdk.Pool.getPool(position.pool, false)
-      posRewardParamsList.push({
+    if (positionIDs.length === 0) {
+      return {}
+    }
+    const positions = await Promise.all(positionIDs.map((id) => this._sdk.Position.getPositionById(id, false)))
+    const uniquePoolIds = Array.from(new Set(positions.map((position) => position.pool)))
+    const pools = await Promise.all(uniquePoolIds.map((poolId) => this._sdk.Pool.getPool(poolId, false)))
+    const poolById = new Map(pools.map((pool) => [pool.poolAddress, pool]))
+
+    const posRewardParamsList: FetchPosRewardParams[] = positions.map((position) => {
+      const pool = poolById.get(position.pool)!
+      return {
         poolAddress: pool.poolAddress,
         positionId: position.pos_object_id,
         coinTypeA: pool.coinTypeA,
         coinTypeB: pool.coinTypeB,
         rewarderInfo: pool.rewarder_infos,
-      })
-    }
+      }
+    })
 
     const positionMap: Record<string, RewarderAmountOwed[]> = {}
 
