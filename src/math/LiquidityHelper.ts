@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js'
+import Decimal from '../utils/decimal'
 import { d } from '../utils/numbers'
 import { ClmmpoolsError, MathErrorCode } from '../errors/errors'
 

@@ -12,6 +12,7 @@ import {
   cacheTime5min,
   checkInvalidSuiAddress,
   getFutureTime,
+  getMoveIdValue,
 } from '../utils'
 import {
   CreatePoolAddLiquidityParams,
@@ -685,7 +686,7 @@ export class PoolModule implements IModule {
 
       const vecStart = tx.makeMoveVec({
         elements: start.map((id) => tx.pure.address(id)),
-        type: undefined,
+        type: 'address',
       })
       const args = [tx.object(params.pool_id), vecStart, tx.pure.u64(limit)]
 
@@ -849,7 +850,7 @@ export class PoolModule implements IModule {
 
     const balance = (objectDataResponses[0].data.content.fields as any).balances
 
-    const objects = await this._sdk.fullClient.getDynamicFieldsByPage(balance.fields.id.id)
+    const objects = await this._sdk.fullClient.getDynamicFieldsByPage(getMoveIdValue(balance))
 
     const coins: string[] = []
     objects.data.forEach((object) => {

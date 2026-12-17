@@ -5,6 +5,7 @@ import {
   AddLiquidityFixTokenParams,
   AddLiquidityParams,
   ClosePositionParams,
+  CoinAsset,
   CollectFeeParams,
   OpenPositionParams,
   Position,
@@ -23,6 +24,7 @@ import {
   checkInvalidSuiAddress,
   extractStructTagFromType,
   getFutureTime,
+  unwrapMoveValue,
 } from '../utils'
 import { BuildCoinResult, findAdjustCoin, TransactionUtil } from '../utils/transaction-util'
 import {
@@ -241,11 +243,11 @@ export class PositionModule implements IModule {
       })
 
       const objectFields = getObjectFields(dynamicFieldObject.data as any) as any
-      const fields = objectFields.value.fields.value
+      const outerValue = unwrapMoveValue(objectFields?.value)
+      const fields = unwrapMoveValue(outerValue?.value ?? outerValue)
       const positionReward = buildPositionReward(fields)
       return positionReward
-    } catch (error) {
-      console.log(error)
+    } catch {
       return undefined
     }
   }
@@ -324,17 +326,23 @@ export class PositionModule implements IModule {
    * @returns {Promise<Record<string, CollectFeesQuote>>} A Promise that resolves with the fetched position fee amount for the specified position object ids.
    */
   async batchFetchPositionFees(positionIDs: string[]): Promise<Record<string, CollectFeesQuote>> {
-    const posFeeParamsList: FetchPosFeeParams[] = []
-    for (const id of positionIDs) {
-      const position = await this._sdk.Position.getPositionById(id, false)
-      const pool = await this._sdk.Pool.getPool(position.pool, false)
-      posFeeParamsList.push({
+    if (positionIDs.length === 0) {
+      return {}
+    }
+    const positions = await Promise.all(positionIDs.map((id) => this._sdk.Position.getPositionById(id, false)))
+    const uniquePoolIds = Array.from(new Set(positions.map((position) => position.pool)))
+    const pools = await Promise.all(uniquePoolIds.map((poolId) => this._sdk.Pool.getPool(poolId, false)))
+    const poolById = new Map(pools.map((pool) => [pool.poolAddress, pool]))
+
+    const posFeeParamsList: FetchPosFeeParams[] = positions.map((position) => {
+      const pool = poolById.get(position.pool)!
+      return {
         poolAddress: pool.poolAddress,
         positionId: position.pos_object_id,
         coinTypeA: pool.coinTypeA,
         coinTypeB: pool.coinTypeB,
-      })
-    }
+      }
+    })
 
     const positionMap: Record<string, CollectFeesQuote> = {}
 
@@ -461,10 +469,11 @@ export class PositionModule implements IModule {
 
     let primaryCoinAInputs: BuildCoinResult
     let primaryCoinBInputs: BuildCoinResult
+    let cachedCoinAssets: CoinAsset[] | null = null
     if (inputCoinA == null || inputCoinB == null) {
-      const allCoinAsset = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
-      primaryCoinAInputs = TransactionUtil.buildCoinForAmount(tx, allCoinAsset, max_amount_a, params.coinTypeA, false, true)
-      primaryCoinBInputs = TransactionUtil.buildCoinForAmount(tx, allCoinAsset, max_amount_b, params.coinTypeB, false, true)
+      cachedCoinAssets = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB])
+      primaryCoinAInputs = TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets, max_amount_a, params.coinTypeA, false, true)
+      primaryCoinBInputs = TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets, max_amount_b, params.coinTypeB, false, true)
     } else {
       primaryCoinAInputs = {
         targetCoin: inputCoinA,
@@ -498,7 +507,8 @@ export class PositionModule implements IModule {
         ],
       })
     } else {
-      const allCoinAsset = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
+      const allCoinAsset =
+        cachedCoinAssets ?? (await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB]))
       tx = TransactionUtil.createCollectRewarderAndFeeParams(
         this._sdk,
         tx,

@@ -210,12 +210,17 @@ export class RpcCoinAdapter {
     }
 
     const balances: any[] = []
-    for (const balance of result.data) {
-      balances.push({
-        coinType: balance.coinType,
-        coinObjectCount: await this.countCoinObjects(owner, balance.coinType),
-        totalBalance: balance.balance,
-      })
+    const concurrency = 6
+    for (let i = 0; i < result.data.length; i += concurrency) {
+      const chunk = result.data.slice(i, i + concurrency)
+      const chunkResults = await Promise.all(
+        chunk.map(async (balance) => ({
+          coinType: balance.coinType,
+          coinObjectCount: await this.countCoinObjects(owner, balance.coinType),
+          totalBalance: balance.balance,
+        }))
+      )
+      balances.push(...chunkResults)
     }
     return balances
   }

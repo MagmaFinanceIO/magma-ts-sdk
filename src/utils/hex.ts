@@ -42,18 +42,31 @@ export function checkAddress(address: any, options: { leadingZero: boolean } = {
  * Attempts to turn a value into a `Buffer`. As input it supports `Buffer`, `String`, `Number`, null/undefined, `BN` and other objects with a `toArray()` method.
  * @param v the value
  */
+function isPrefixedHexString(value: string): boolean {
+  return /^0x[0-9a-fA-F]+$/.test(value)
+}
+
+function padHexEven(hex: string): string {
+  return hex.length % 2 === 1 ? `0${hex}` : hex
+}
+
+function numberToBuffer(value: number): Buffer {
+  const hex = Math.trunc(value).toString(16)
+  return Buffer.from(padHexEven(hex), 'hex')
+}
+
 export function toBuffer(v: any): Buffer {
   if (!Buffer.isBuffer(v)) {
     if (Array.isArray(v)) {
       v = Buffer.from(v)
     } else if (typeof v === 'string') {
-      if (exports.isHexString(v)) {
-        v = Buffer.from(exports.padToEven(exports.stripHexPrefix(v)), 'hex')
+      if (isPrefixedHexString(v)) {
+        v = Buffer.from(padHexEven(removeHexPrefix(v)), 'hex')
       } else {
         v = Buffer.from(v)
       }
     } else if (typeof v === 'number') {
-      v = exports.intToBuffer(v)
+      v = numberToBuffer(v)
     } else if (v === null || v === undefined) {
       v = Buffer.allocUnsafe(0)
     } else if (v.toArray) {

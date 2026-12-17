@@ -75,10 +75,7 @@ export class DeepbookUtils {
     const ownerRes: any = await sdk.fullClient.getOwnedObjectsByPage(sdk.senderAddress, {
       options: { showType: true, showContent: true, showDisplay, showOwner: true },
       filter: {
-        MoveModule: {
-          package: sdk.sdkOptions.deepbook.package_id,
-          module: DeepbookCustodianV2Moudle,
-        },
+        StructType: `${sdk.sdkOptions.deepbook.package_id}::${DeepbookCustodianV2Moudle}::AccountCap`,
       },
     })
 
