@@ -1,4 +1,5 @@
 import { SuiGrpcClient } from '@mysten/sui/grpc'
+import { toHex } from '@mysten/sui/utils'
 import type { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
 import type { Secp256k1Keypair } from '@mysten/sui/keypairs/secp256k1'
 import type {
@@ -112,6 +113,48 @@ function requireSuccessfulTransactionResult(result: unknown): any {
  * the Magma modules. JSON-RPC is optional and is consulted only for APIs that do
  * not exist in gRPC (currently queryEventsByPage).
  */
+function decodeDynamicFieldNameValue(name: any): any {
+  if (!name || name.value !== undefined) {
+    return name
+  }
+  const bcsBytes = name.bcs
+  if (!(bcsBytes instanceof Uint8Array)) {
+    return name
+  }
+  const typeStr = typeof name.type === 'string' ? name.type : ''
+  if (bcsBytes.length === 32 && (typeStr === 'address' || typeStr.endsWith('::object::ID') || typeStr === '0x2::object::ID')) {
+    return { ...name, value: `0x${toHex(bcsBytes)}` }
+  }
+  if (bcsBytes.length === 8 && typeStr === 'u64') {
+    const view = new DataView(bcsBytes.buffer, bcsBytes.byteOffset, bcsBytes.byteLength)
+    return { ...name, value: view.getBigUint64(0, true).toString() }
+  }
+  return name
+}
+
+function mapDynamicFieldItem(item: any): any {
+  return {
+    ...item,
+    objectId: item.$kind === 'DynamicObject' ? item.childId : item.fieldId,
+    objectType: item.objectType ?? item.valueType ?? item.childType ?? '',
+    name: decodeDynamicFieldNameValue(item.name),
+  }
+}
+
+function extractSupportedStructTypeFilter(filter: any): string | undefined {
+  if (!filter || (typeof filter === 'object' && Object.keys(filter).length === 0)) {
+    return undefined
+  }
+  const type = filter?.StructType ?? filter?.MatchAll?.find?.((item: any) => item?.StructType)?.StructType
+  if (!type) {
+    throw new MagmaRpcError(
+      'UNSUPPORTED_OPERATION',
+      'getOwnedObjectsByPage on Sui v2 gRPC only supports StructType filters (MoveModule/Package-only filters are not supported)'
+    )
+  }
+  return type
+}
+
 export class RpcModule {
   public readonly _client: SuiGrpcClient
 
@@ -159,8 +202,7 @@ export class RpcModule {
     paginationArgs: PaginationArgs = 'all'
   ): Promise<DataPage<SuiObjectResponse>> {
     const normalizedOwner = validateSuiAddress(owner, 'owner')
-    const filter = query.filter as any
-    const type = filter?.StructType ?? filter?.MatchAll?.find?.((item: any) => item.StructType)?.StructType
+    const type = extractSupportedStructTypeFilter(query.filter)
 
     return paginate<SuiObjectResponse, string>(paginationArgs, this.paginationPolicy, async (cursor, limit, signal) => {
       try {
@@ -194,10 +236,7 @@ export class RpcModule {
           signal,
         })
         return {
-          items: response.dynamicFields.map((item) => ({
-            ...item,
-            objectId: item.$kind === 'DynamicObject' ? item.childId : item.fieldId,
-          })),
+          items: response.dynamicFields.map(mapDynamicFieldItem),
           cursor: response.cursor,
           hasNextPage: response.hasNextPage,
         }
@@ -268,10 +307,7 @@ export class RpcModule {
         limit,
       })
       return {
-        data: response.dynamicFields.map((item) => ({
-          ...item,
-          objectId: item.$kind === 'DynamicObject' ? item.childId : item.fieldId,
-        })),
+        data: response.dynamicFields.map(mapDynamicFieldItem),
         nextCursor: response.cursor,
         hasNextPage: response.hasNextPage,
       }

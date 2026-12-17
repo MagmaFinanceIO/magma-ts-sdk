@@ -64,11 +64,13 @@ export const clmmMainnet: SdkOptions = {
  * @returns
  */
 export function initMainnetSDK(fullNodeUrl?: string, simulationAccount?: string): MagmaClmmSDK {
-  if (fullNodeUrl) {
-    clmmMainnet.fullRpcUrl = fullNodeUrl
+  const options: SdkOptions = {
+    ...clmmMainnet,
+    fullRpcUrl: fullNodeUrl ?? clmmMainnet.fullRpcUrl,
+    simulationAccount: {
+      ...clmmMainnet.simulationAccount,
+      address: simulationAccount ?? clmmMainnet.simulationAccount.address,
+    },
   }
-  if (simulationAccount) {
-    clmmMainnet.simulationAccount.address = simulationAccount
-  }
-  return new MagmaClmmSDK(clmmMainnet)
+  return new MagmaClmmSDK(options)
 }

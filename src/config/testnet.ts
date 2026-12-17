@@ -82,11 +82,13 @@ export const clmmTestnet: SdkOptions = {
  * @returns
  */
 export function initTestnetSDK(fullNodeUrl?: string, simulationAccount?: string): MagmaClmmSDK {
-  if (fullNodeUrl) {
-    clmmTestnet.fullRpcUrl = fullNodeUrl
+  const options: SdkOptions = {
+    ...clmmTestnet,
+    fullRpcUrl: fullNodeUrl ?? clmmTestnet.fullRpcUrl,
+    simulationAccount: {
+      ...clmmTestnet.simulationAccount,
+      address: simulationAccount ?? clmmTestnet.simulationAccount.address,
+    },
   }
-  if (simulationAccount) {
-    clmmTestnet.simulationAccount.address = simulationAccount
-  }
-  return new MagmaClmmSDK(clmmTestnet)
+  return new MagmaClmmSDK(options)
 }

@@ -1,10 +1,19 @@
-import Decimal from 'decimal.js'
+import BaseDecimal from 'decimal.js'
 
-Decimal.config({
+const Decimal = BaseDecimal.clone({
   precision: 64,
-  rounding: Decimal.ROUND_DOWN,
+  rounding: BaseDecimal.ROUND_DOWN,
   toExpNeg: -64,
   toExpPos: 64,
 })
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+type Decimal = BaseDecimal
+
+// eslint-disable-next-line @typescript-eslint/no-namespace, @typescript-eslint/no-redeclare
+namespace Decimal {
+  export type Instance = BaseDecimal.Instance
+  export type Value = BaseDecimal.Value
+}
 
 export default Decimal

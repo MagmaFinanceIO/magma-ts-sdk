@@ -1,6 +1,6 @@
 import BN from 'bn.js'
-import Decimal from 'decimal.js'
 import { Transaction, TransactionObjectArgument } from '@mysten/sui/transactions'
+import Decimal from './decimal'
 import { CoinAssist } from '../math/CoinAssist'
 import { OnePath, SwapWithRouterParams } from '../modules/routerModule'
 import { TickData } from '../types/clmmpool'
@@ -27,25 +27,12 @@ import {
   Voter,
   RewardDistributor,
 } from '../types/sui'
-import SDK, {
-  AddLiquidityFixTokenParams,
-  adjustForSlippage,
-  asUintN,
-  ClmmPoolUtil,
-  CoinAsset,
-  CoinPairType,
-  CollectRewarderParams,
-  d,
-  DeepbookUtils,
-  getPackagerConfigs,
-  normalizeCoinType,
-  Percentage,
-  Pool,
-  SdkOptions,
-  SwapParams,
-  SwapUtils,
-  ZERO,
-} from '../index'
+import type { MagmaClmmSDK as SDK, SdkOptions } from '../sdk'
+import { AddLiquidityFixTokenParams, CoinAsset, CoinPairType, CollectRewarderParams, getPackagerConfigs, Pool, SwapParams } from '../types'
+import { adjustForSlippage, ClmmPoolUtil, Percentage, SwapUtils, ZERO } from '../math'
+import { asUintN, d } from './numbers'
+import { DeepbookUtils } from './deepbook-utils'
+import { normalizeCoinType } from './contracts'
 import { AggregatorResult, BasePath } from '../modules/routerModuleV2'
 import { ClmmpoolsError, UtilsErrorCode } from '../errors/errors'
 
@@ -937,7 +924,7 @@ export class TransactionUtil {
 
     const functionName = 'transfer'
 
-    const args = [tx.object(voting_escrow_id), tx.object(params.lockId), tx.object(params.to), tx.object(CLOCK_ADDRESS)]
+    const args = [tx.object(voting_escrow_id), tx.object(params.lockId), tx.pure.address(params.to), tx.object(CLOCK_ADDRESS)]
     tx.moveCall({
       target: `${integrate.published_at}::${VotingEscrow}::${functionName}`,
       typeArguments,

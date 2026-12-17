@@ -1,5 +1,6 @@
 import type { SuiClientTypes } from '@mysten/sui/client'
 import type { SuiObjectDataOptions, SuiObjectResponse } from '@mysten/sui/jsonRpc'
+import { toBase64 } from '@mysten/sui/utils'
 import { MagmaRpcError, isNotFoundError } from './errors'
 import type { LegacyEvent } from './types'
 
@@ -35,6 +36,8 @@ export function toLegacyObjectResponse(object: SuiClientTypes.Object | Error, re
           error: data.display?.errors ? 'Display rendering failed' : null,
         }
 
+  const rawBcs = data.content ?? data.objectBcs
+
   return {
     data: {
       objectId: data.objectId,
@@ -53,13 +56,13 @@ export function toLegacyObjectResponse(object: SuiClientTypes.Object | Error, re
               fields: data.json,
             },
       bcs:
-        data.objectBcs === undefined
+        rawBcs === undefined
           ? undefined
           : {
               dataType: 'moveObject',
               type: data.type,
               version: data.version,
-              bcsBytes: Buffer.from(data.objectBcs).toString('base64'),
+              bcsBytes: toBase64(rawBcs instanceof Uint8Array ? rawBcs : new Uint8Array(rawBcs)),
             },
     },
   } as SuiObjectResponse

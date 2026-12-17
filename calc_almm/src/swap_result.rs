@@ -411,7 +411,7 @@ impl AlmmPairParameter {
     }
 
     fn update_references(&mut self, timestamp: u64) {
-        let dt = timestamp - self.time_of_last_update;
+        let dt = timestamp.saturating_sub(self.time_of_last_update);
         if dt >= self.filter_period as u64 {
             self.update_id_reference();
             if dt < self.decay_period as u64 {

@@ -1,7 +1,5 @@
-import axios, { AxiosRequestConfig } from 'axios'
 import BN from 'bn.js'
-import Decimal from 'decimal.js'
-import { v4 as uuidv4 } from 'uuid'
+import Decimal from '../utils/decimal'
 import { MagmaClmmSDK } from '../sdk'
 import { IModule } from '../interfaces/IModule'
 import { PreSwapLpChangeParams, PreSwapWithMultiPoolParams } from '../types'
@@ -41,6 +39,19 @@ export type AggregatorResult = {
   toCoin: string
   byAmountIn: boolean
   splitPaths: SplitPath[]
+}
+
+function generateRequestId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+type RouterFetchOptions = {
+  method?: string
+  headers?: Record<string, string>
+  data?: unknown
 }
 
 export class RouterModuleV2 implements IModule {
@@ -110,23 +121,29 @@ export class RouterModuleV2 implements IModule {
     return result
   }
 
-  async fetchDataWithAxios(apiUrl: string, _options: AxiosRequestConfig, timeoutDuration: number) {
+  async fetchDataWithAxios(apiUrl: string, _options: RouterFetchOptions, timeoutDuration: number) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutDuration)
     try {
-      const config: AxiosRequestConfig = {
-        ..._options,
-        timeout: timeoutDuration,
-      }
-
-      const response = await axios(apiUrl, config)
+      const body =
+        _options.data === undefined ? undefined : typeof _options.data === 'string' ? _options.data : JSON.stringify(_options.data)
+      const response = await fetch(apiUrl.trim(), {
+        method: _options.method ?? 'GET',
+        headers: _options.headers,
+        body,
+        signal: controller.signal,
+      })
 
       if (response.status === 200) {
-        return this.parseJsonResult(response.data)
+        return this.parseJsonResult(await response.json())
       }
 
       return null
     } catch (error) {
       console.error(error)
       return null
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -160,7 +177,7 @@ export class RouterModuleV2 implements IModule {
   ) {
     let result = null
     let version = 'v2'
-    let options: AxiosRequestConfig = {}
+    let options: RouterFetchOptions = {}
     let apiUrl = this.sdk.sdkOptions.aggregatorUrl
     if (lpChanges.length > 0) {
       const url = new URL(apiUrl)
@@ -178,18 +195,16 @@ export class RouterModuleV2 implements IModule {
           order_split: orderSplit,
           external_router: externalRouter,
           sender_address: 'None',
-          request_id: encodeURIComponent(uuidv4()),
+          request_id: encodeURIComponent(generateRequestId()),
           lp_changes: lpChanges,
         }),
       }
     } else {
-      apiUrl = `
-      ${apiUrl}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(
+      apiUrl = `${apiUrl}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(
         amount
       )}&by_amount_in=${encodeURIComponent(byAmountIn)}&order_split=${encodeURIComponent(orderSplit)}&external_router=${encodeURIComponent(
         externalRouter
-      )}&sender_address=''&request_id=${encodeURIComponent(uuidv4())}
-      `
+      )}&sender_address=''&request_id=${encodeURIComponent(generateRequestId())}`
     }
 
     result = await this.fetchDataWithAxios(apiUrl, options, 6000)
@@ -318,7 +333,7 @@ export class RouterModuleV2 implements IModule {
     lpChanges: PreSwapLpChangeParams[] = []
   ): Promise<AggregatorResult> {
     let result = null
-    let options: AxiosRequestConfig = {}
+    let options: RouterFetchOptions = {}
     let apiUrl = this.sdk.sdkOptions.aggregatorUrl
     if (lpChanges.length > 0) {
       const url = new URL(apiUrl)
@@ -336,18 +351,16 @@ export class RouterModuleV2 implements IModule {
           order_split: orderSplit,
           external_router: externalRouter,
           sender_address: 'None',
-          request_id: encodeURIComponent(uuidv4()),
+          request_id: encodeURIComponent(generateRequestId()),
           lp_changes: lpChanges,
         }),
       }
     } else {
-      apiUrl = `
-      ${apiUrl}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(
+      apiUrl = `${apiUrl}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(
         amount
       )}&by_amount_in=${encodeURIComponent(byAmountIn)}&order_split=${encodeURIComponent(orderSplit)}&external_router=${encodeURIComponent(
         externalRouter
-      )}&sender_address=''&request_id=${encodeURIComponent(uuidv4())}
-      `
+      )}&sender_address=''&request_id=${encodeURIComponent(generateRequestId())}`
     }
 
     result = await this.fetchDataWithAxios(apiUrl, options, 6000)

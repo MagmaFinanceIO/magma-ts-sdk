@@ -6,8 +6,8 @@ import {
   get_real_id_from_price_x128,
   get_storage_id_from_real_id,
 } from '@magmaprotocol/calc_almm'
-import Decimal from 'decimal.js'
 import BN from 'bn.js'
+import Decimal from '../utils/decimal'
 import { BinMath, MathUtil } from '../math'
 import {
   EventBin,
@@ -45,10 +45,13 @@ import {
   cacheTime5min,
   extractStructTagFromType,
   getFutureTime,
+  getMoveIdValue,
+  getMoveTypeName,
   getObjectFields,
   getObjectOwner,
   getObjectType,
   TransactionUtil,
+  unwrapMoveValue,
 } from '../utils'
 import { CLOCK_ADDRESS, AlmmScript, getPackagerConfigs, SuiResource, Rewarder } from '../types'
 import { MagmaClmmSDK } from '../sdk'
@@ -187,38 +190,42 @@ export class AlmmModule implements IModule {
       }
 
       const fields = getObjectFields(obj)
+      const rewardManager = unwrapMoveValue(fields.rewarder_manager)
+      const paramsFields = unwrapMoveValue(fields.params)
 
       const rewarders: Rewarder[] = []
-      fields.rewarder_manager.fields.rewarders.forEach((item: any) => {
-        const { emissions_per_second } = item.fields
+      ;(rewardManager?.rewarders ?? []).forEach((rawItem: any) => {
+        const item = unwrapMoveValue(rawItem)
+        const { emissions_per_second } = item
         const emissionSeconds = MathUtil.fromX64(new BN(emissions_per_second))
         const emissionsEveryDay = Math.floor(emissionSeconds.toNumber() * 60 * 60 * 24)
 
         rewarders.push({
           emissions_per_second,
-          coinAddress: extractStructTagFromType(item.fields.reward_coin.fields.name).source_address,
-          growth_global: item.fields.growth_global,
+          coinAddress: extractStructTagFromType(getMoveTypeName(item.reward_coin)).source_address,
+          growth_global: item.growth_global,
           emissionsEveryDay,
         })
       })
 
+      const poolId = getMoveIdValue(fields.id) || obj.data.objectId
       const poolInfo: AlmmPoolInfo = {
-        pool_id: fields.id.id,
+        pool_id: poolId,
         bin_step: fields.bin_step,
-        coin_a: fields.x.fields.name,
-        coin_b: fields.y.fields.name,
-        base_factor: fields.params.fields.base_factor,
-        base_fee: (fields.params.fields.base_factor * fields.bin_step) / 1e9,
-        active_index: fields.params.fields.active_index,
-        real_bin_id: get_real_id(fields.params.fields.active_index),
+        coin_a: getMoveTypeName(fields.x),
+        coin_b: getMoveTypeName(fields.y),
+        base_factor: paramsFields.base_factor,
+        base_fee: (paramsFields.base_factor * fields.bin_step) / 1e9,
+        active_index: paramsFields.active_index,
+        real_bin_id: get_real_id(paramsFields.active_index),
         coinAmountA: fields.reserve_x,
         coinAmountB: fields.reserve_y,
         liquidity: fields.liquidity,
         rewarder_infos: rewarders,
-        params: fields.params.fields,
+        params: paramsFields,
       }
       poolList.push(poolInfo)
-      this.updateCache(`${fields.id.id}_getPoolObject`, poolInfo, cacheTime24h)
+      this.updateCache(`${poolId}_getPoolObject`, poolInfo, cacheTime24h)
     })
 
     return [...cachePoolList, ...poolList]
@@ -310,12 +317,12 @@ export class AlmmModule implements IModule {
     const almmConfig = getPackagerConfigs(almm_pool)
     const price = get_price_x128_from_real_id(params.active_bin, params.bin_step)
     const activeMin = get_storage_id_from_real_id(
-      get_real_id_from_price_x128(new Decimal(price).mul(lowerSlippage).toDecimalPlaces(0).toString(), params.bin_step)
+      get_real_id_from_price_x128(new Decimal(price).mul(lowerSlippage).toDecimalPlaces(0).toFixed(0), params.bin_step)
     )
     const activeMax = get_storage_id_from_real_id(
-      get_real_id_from_price_x128(new Decimal(price).mul(upperSlippage).toDecimalPlaces(0).toString(), params.bin_step)
+      get_real_id_from_price_x128(new Decimal(price).mul(upperSlippage).toDecimalPlaces(0).toFixed(0), params.bin_step)
     )
-    const allCoins = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
+    const allCoins = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB])
 
     let fixedAmountA = amountATotal
     let fixedAmountB = amountBTotal
@@ -396,12 +403,12 @@ export class AlmmModule implements IModule {
     const almmConfig = getPackagerConfigs(almm_pool)
     const price = get_price_x128_from_real_id(params.active_bin, params.bin_step)
     const activeMin = get_storage_id_from_real_id(
-      get_real_id_from_price_x128(new Decimal(price).mul(lowerSlippage).toDecimalPlaces(0).toString(), params.bin_step)
+      get_real_id_from_price_x128(new Decimal(price).mul(lowerSlippage).toDecimalPlaces(0).toFixed(0), params.bin_step)
     )
     const activeMax = get_storage_id_from_real_id(
-      get_real_id_from_price_x128(new Decimal(price).mul(upperSlippage).toDecimalPlaces(0).toString(), params.bin_step)
+      get_real_id_from_price_x128(new Decimal(price).mul(upperSlippage).toDecimalPlaces(0).toFixed(0), params.bin_step)
     )
-    const allCoins = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
+    const allCoins = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB])
 
     let fixedAmountA = amountATotal
     let fixedAmountB = amountBTotal
@@ -443,7 +450,7 @@ export class AlmmModule implements IModule {
     const argumentsList = [
       tx.object(params.pair),
       tx.object(almmConfig.factory),
-      ...(includeRewards ? [tx.object(almm_pool.config!.rewarder_global_vault)] : []),
+      ...(includeRewards ? [tx.object(almmConfig.rewarder_global_vault)] : []),
       tx.object(params.positionId),
       coinA,
       coinB,
@@ -472,8 +479,7 @@ export class AlmmModule implements IModule {
     validateRewardCount(params.rewards_token)
     tx.setSender(this.sdk.senderAddress)
 
-    const { integrate, clmm_pool, almm_pool } = this.sdk.sdkOptions
-    const clmmConfigs = getPackagerConfigs(clmm_pool)
+    const { integrate, almm_pool } = this.sdk.sdkOptions
     const almmConfig = getPackagerConfigs(almm_pool)
     const hasRewards = params.rewards_token.length > 0
     tx.moveCall({
@@ -484,7 +490,7 @@ export class AlmmModule implements IModule {
       arguments: [
         tx.object(almmConfig.factory),
         tx.object(params.pool_id),
-        ...(hasRewards ? [tx.object(clmmConfigs.global_vault_id)] : []),
+        ...(hasRewards ? [tx.object(almmConfig.rewarder_global_vault)] : []),
         tx.object(params.position_id),
         tx.object(CLOCK_ADDRESS),
       ],
@@ -492,13 +498,11 @@ export class AlmmModule implements IModule {
     return tx
   }
 
-  async shrinkPosition(params: AlmmShrinkPosition): Promise<Transaction> {
+  async shrinkPosition(params: AlmmShrinkPosition, tx = new Transaction()): Promise<Transaction> {
     validateRewardCount(params.rewards_token)
-    const tx = new Transaction()
     tx.setSender(this.sdk.senderAddress)
 
-    const { integrate, clmm_pool, almm_pool } = this.sdk.sdkOptions
-    const clmmConfigs = getPackagerConfigs(clmm_pool)
+    const { integrate, almm_pool } = this.sdk.sdkOptions
     const almmConfig = getPackagerConfigs(almm_pool)
     const hasRewards = params.rewards_token.length > 0
     tx.moveCall({
@@ -509,7 +513,7 @@ export class AlmmModule implements IModule {
       arguments: [
         tx.object(almmConfig.factory),
         tx.object(params.pool_id),
-        ...(hasRewards ? [tx.object(clmmConfigs.global_vault_id)] : []),
+        ...(hasRewards ? [tx.object(almmConfig.rewarder_global_vault)] : []),
         tx.object(params.position_id),
         tx.pure.u64(params.delta_percentage),
         tx.object(CLOCK_ADDRESS),
@@ -591,7 +595,7 @@ export class AlmmModule implements IModule {
     let tx = new Transaction()
     for (let index = 0; index < paramsList.length; index++) {
       const params = paramsList[index]
-      tx = await this.collectFeeAndReward(params)
+      tx = await this.collectFeeAndReward(params, tx)
     }
     return tx
   }
@@ -601,7 +605,7 @@ export class AlmmModule implements IModule {
     if (!tx) {
       tx = new Transaction()
     }
-    tx = await this.collectFees(params)
+    tx = await this.collectFees(params, tx)
     if (params.rewards_token.length > 0) {
       tx = await this.collectReward(params, tx)
     }
@@ -611,16 +615,18 @@ export class AlmmModule implements IModule {
   async collectReward(params: AlmmCollectRewardParams, transaction?: Transaction): Promise<Transaction> {
     validateRewardCount(params.rewards_token)
     const tx = transaction || new Transaction()
+    if (params.rewards_token.length === 0) {
+      return tx
+    }
     tx.setSender(this.sdk.senderAddress)
 
-    const { integrate, clmm_pool, almm_pool } = this.sdk.sdkOptions
-    const clmmConfigs = getPackagerConfigs(clmm_pool)
+    const { integrate, almm_pool } = this.sdk.sdkOptions
     const almmConfig = getPackagerConfigs(almm_pool)
     const typeArguments = [params.coin_a, params.coin_b, ...params.rewards_token]
     const args = [
       tx.object(almmConfig.factory),
       tx.object(params.pool_id),
-      tx.object(clmmConfigs.global_vault_id),
+      tx.object(almmConfig.rewarder_global_vault),
       tx.object(params.position_id),
       tx.object(CLOCK_ADDRESS),
     ]
@@ -666,7 +672,7 @@ export class AlmmModule implements IModule {
     const almmConfig = getPackagerConfigs(almm_pool)
     const typeArguments = [params.coinTypeA, params.coinTypeB]
 
-    const allCoins = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
+    const allCoins = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB])
 
     const amountsX = normalizeU64Amounts(params.amountsX, 'amountsX')
     const amountsY = normalizeU64Amounts(params.amountsY, 'amountsY')
@@ -717,7 +723,9 @@ export class AlmmModule implements IModule {
     const almmConfig = getPackagerConfigs(almm_pool)
     const typeArguments = [params.coinTypeA, params.coinTypeB]
 
-    const allCoinAsset = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress)
+    const allCoinAsset = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [
+      params.swapForY ? params.coinTypeA : params.coinTypeB,
+    ])
     const primaryCoinInputA = TransactionUtil.buildCoinForAmount(
       tx,
       allCoinAsset,
@@ -891,7 +899,7 @@ export class AlmmModule implements IModule {
     const allPosition = []
     const ownerRes: any = await this._sdk.fullClient.getOwnedObjectsByPage(accountAddress, {
       options: { showType: true, showContent: true, showDisplay, showOwner: true },
-      filter: { Package: this._sdk.sdkOptions.almm_pool.package_id },
+      filter: { StructType: this.buildPositionType() },
     })
 
     const hasAssignPoolIds = assignPoolIds.length > 0
@@ -1090,7 +1098,7 @@ export class AlmmModule implements IModule {
       bin_real_ids = (fields.bin_ids as number[]).map((id) => get_real_id(id))
     }
     return {
-      pos_object_id: fields.id.id,
+      pos_object_id: getMoveIdValue(fields.id) || object.data.objectId,
       owner: ownerWarp.AddressOwner,
       pool: fields.pair_id,
       bin_real_ids,
@@ -1210,7 +1218,7 @@ export class AlmmModule implements IModule {
       throw new Error(`getPairLiquidity error code: ${simulateRes.error ?? 'unknown error'}`)
     }
 
-    const [pairLiquidityEvent] = requireSimulationEvents(simulateRes, 'EventPositionLiquidity', 'getPairLiquidity')
+    const [pairLiquidityEvent] = requireSimulationEvents(simulateRes, 'EventPairLiquidity', 'getPairLiquidity')
     const out: EventPairLiquidity = {
       shares: pairLiquidityEvent.parsedBcs.shares,
       liquidity: pairLiquidityEvent.parsedBcs.liquidity,
