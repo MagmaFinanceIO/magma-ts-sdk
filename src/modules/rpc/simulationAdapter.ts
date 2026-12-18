@@ -63,6 +63,19 @@ function sanitizeFailedEffects(effects: any): any {
   }
 }
 
+export function formatSimulationError(error: any): string {
+  if (error == null) {
+    return 'unknown error'
+  }
+  if (typeof error === 'string') {
+    return error
+  }
+  if (error.code || error.message) {
+    return `${error.code ?? 'SIMULATION_FAILED'}: ${error.message ?? 'simulation failed'}`
+  }
+  return 'SIMULATION_FAILED: simulation failed'
+}
+
 export async function toLegacySimulationResult(
   result: SuiClientTypes.SimulateTransactionResult<any>,
   decoder: EventDecoder

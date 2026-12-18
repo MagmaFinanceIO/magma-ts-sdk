@@ -27,6 +27,7 @@ import {
   unwrapMoveValue,
 } from '../utils'
 import { BuildCoinResult, findAdjustCoin, TransactionUtil } from '../utils/transaction-util'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import {
   ClmmFetcherModule,
   ClmmIntegratePoolModule,
@@ -290,7 +291,7 @@ export class PositionModule implements IModule {
 
     if (simulateRes.error != null) {
       throw new ClmmpoolsError(
-        `fetch position fee error code: ${simulateRes.error ?? 'unknown error'}, please check config and postion and pool object ids`,
+        `fetch position fee error code: ${formatSimulationError(simulateRes.error)}, please check config and postion and pool object ids`,
         PoolErrorCode.InvalidPoolObject
       )
     }

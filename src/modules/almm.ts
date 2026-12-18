@@ -1,12 +1,7 @@
 import { Transaction, TransactionObjectArgument } from '@mysten/sui/transactions'
 import { SuiObjectResponse } from '@mysten/sui/jsonRpc'
-import {
-  get_price_x128_from_real_id,
-  get_real_id,
-  get_real_id_from_price_x128,
-  get_storage_id_from_real_id,
-} from '@magmaprotocol/calc_almm'
 import BN from 'bn.js'
+import { get_price_x128_from_real_id, get_real_id, get_real_id_from_price_x128, get_storage_id_from_real_id } from '../math/almmPrice'
 import Decimal from '../utils/decimal'
 import { BinMath, MathUtil } from '../math'
 import {
@@ -56,6 +51,7 @@ import {
 import { CLOCK_ADDRESS, AlmmScript, getPackagerConfigs, SuiResource, Rewarder } from '../types'
 import { MagmaClmmSDK } from '../sdk'
 import { IModule } from '../interfaces/IModule'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import { AlmmStrategyCode, ClmmpoolsError, MathErrorCode, PositionErrorCode, TypesErrorCode } from '../errors/errors'
 
 const U64_MAX_VALUE = BigInt('18446744073709551615')
@@ -251,7 +247,7 @@ export class AlmmModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`fetchPairParams error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`fetchPairParams error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [pairParamsEvent] = requireSimulationEvents(simulateRes, 'EventPairParams', 'fetchPairParams')
@@ -294,17 +290,19 @@ export class AlmmModule implements IModule {
   async mintByStrategy(params: MintByStrategyParams, tx = new Transaction()): Promise<Transaction> {
     const amountATotal = normalizeU64Amount(params.amountATotal, 'amountATotal')
     const amountBTotal = normalizeU64Amount(params.amountBTotal, 'amountBTotal')
+    let minBin = params.min_bin
+    let maxBin = params.max_bin
     if (
       params.fixCoinA &&
       params.fixCoinB &&
       (amountATotal === '0' || amountBTotal === '0') &&
-      params.active_bin < params.max_bin &&
-      params.active_bin > params.min_bin
+      params.active_bin < maxBin &&
+      params.active_bin > minBin
     ) {
       if (BigInt(amountATotal) > BigInt(0)) {
-        params.min_bin = params.active_bin
+        minBin = params.active_bin
       } else if (BigInt(amountBTotal) > BigInt(0)) {
-        params.max_bin = params.active_bin
+        maxBin = params.active_bin
       }
     }
 
@@ -374,8 +372,8 @@ export class AlmmModule implements IModule {
         tx.pure.bool(params.fixCoinB),
         tx.pure.u64(fixedAmountB),
         tx.pure.u8(params.strategy),
-        tx.pure.u32(get_storage_id_from_real_id(params.min_bin)),
-        tx.pure.u32(get_storage_id_from_real_id(params.max_bin)),
+        tx.pure.u32(get_storage_id_from_real_id(minBin)),
+        tx.pure.u32(get_storage_id_from_real_id(maxBin)),
         tx.pure.u32(activeMin),
         tx.pure.u32(activeMax),
         tx.pure.u64(amountMin),
@@ -784,7 +782,7 @@ export class AlmmModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`swap code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`swap code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [fetchBinsEvent] = requireSimulationEvents(simulateRes, 'EventFetchBins', 'fetchBins')
@@ -988,7 +986,7 @@ export class AlmmModule implements IModule {
       })
 
       if (simulateRes.error != null) {
-        throw new Error(`fetchPositionLiquidity error code: ${simulateRes.error ?? 'unknown error'}`)
+        throw new Error(`fetchPositionLiquidity error code: ${formatSimulationError(simulateRes.error)}`)
       }
 
       const positionLiquidityEvents = simulationEventsByName(simulateRes, 'EventPositionLiquidity')
@@ -1178,7 +1176,7 @@ export class AlmmModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`fetchPositionLiquidity error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`fetchPositionLiquidity error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const out: EventPositionLiquidity[] = []
@@ -1217,7 +1215,7 @@ export class AlmmModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPairLiquidity error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPairLiquidity error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [pairLiquidityEvent] = requireSimulationEvents(simulateRes, 'EventPairLiquidity', 'getPairLiquidity')
@@ -1285,7 +1283,7 @@ export class AlmmModule implements IModule {
 
     const out: AlmmEventEarnedFees[] = []
     if (simulateRes.error != null) {
-      throw new Error(`fetchPairRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`fetchPairRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
     requireSimulationEvents(simulateRes, 'EventEarnedFees', 'fetchPairRewards').forEach((item: any) => {
       out.push({
@@ -1348,7 +1346,7 @@ export class AlmmModule implements IModule {
 
     const res: AlmmEventEarnedRewards[] = []
     if (simulateRes.error != null) {
-      throw new Error(`getEarnedRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getEarnedRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
     const earnedRewardEvents = [
       ...simulationEventsByName(simulateRes, 'EventEarnedRewards'),
@@ -1420,7 +1418,7 @@ export class AlmmModule implements IModule {
 
     const out = new Map<string, string[]>()
     if (simulateRes.error != null) {
-      throw new Error(`getPairReward error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPairReward error code: ${formatSimulationError(simulateRes.error)}`)
     }
     requireSimulationEvents(simulateRes, 'EventPairRewardTypes', 'getPairReward').forEach((item: any) => {
       const pairRewards: AlmmEventPairRewardTypes = {

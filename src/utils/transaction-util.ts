@@ -219,7 +219,10 @@ export class TransactionUtil {
   ): Promise<Transaction> {
     tx = await TransactionUtil.buildAddLiquidityFixToken(sdk, allCoins, params, tx, inputCoinA, inputCoinB)
 
-    const { isAdjustCoinA } = findAdjustCoin(params)
+    const { isAdjustCoinA, isAdjustCoinB } = findAdjustCoin(params)
+    if (!isAdjustCoinA && !isAdjustCoinB) {
+      return tx
+    }
 
     const suiAmount = isAdjustCoinA ? params.amount_a : params.amount_b
 
@@ -238,7 +241,26 @@ export class TransactionUtil {
         ...params,
         ...(isAdjustCoinA ? { amount_a: fixAmount.toString() } : { amount_b: fixAmount.toString() }),
       }
-      nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      if ((nextParams.fix_amount_a && isAdjustCoinA) || (!nextParams.fix_amount_a && isAdjustCoinB)) {
+        nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      } else {
+        const effectiveSui = reverSlippageAmount(fixAmount.toString(), gasEstimateArg.slippage)
+        const liquidityInput = ClmmPoolUtil.estLiquidityAndcoinAmountFromOneAmounts(
+          Number(nextParams.tick_lower),
+          Number(nextParams.tick_upper),
+          new BN(effectiveSui),
+          isAdjustCoinA,
+          false,
+          0,
+          gasEstimateArg.curSqrtPrice
+        )
+        nextParams = {
+          ...nextParams,
+          ...(isAdjustCoinA
+            ? { amount_a: fixAmount.toString(), amount_b: liquidityInput.coinAmountB.toString() }
+            : { amount_a: liquidityInput.coinAmountA.toString(), amount_b: fixAmount.toString() }),
+        }
+      }
 
       const primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
         newTx,
@@ -349,7 +371,10 @@ export class TransactionUtil {
   ): Promise<Transaction> {
     tx = await TransactionUtil.buildAddLiquidityWithProtectionFixToken(sdk, allCoins, params, tx, inputCoinA, inputCoinB)
 
-    const { isAdjustCoinA } = findAdjustCoin(params)
+    const { isAdjustCoinA, isAdjustCoinB } = findAdjustCoin(params)
+    if (!isAdjustCoinA && !isAdjustCoinB) {
+      return tx
+    }
 
     const suiAmount = isAdjustCoinA ? params.amount_a : params.amount_b
 
@@ -368,7 +393,26 @@ export class TransactionUtil {
         ...params,
         ...(isAdjustCoinA ? { amount_a: fixAmount.toString() } : { amount_b: fixAmount.toString() }),
       }
-      nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      if ((nextParams.fix_amount_a && isAdjustCoinA) || (!nextParams.fix_amount_a && isAdjustCoinB)) {
+        nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      } else {
+        const effectiveSui = reverSlippageAmount(fixAmount.toString(), gasEstimateArg.slippage)
+        const liquidityInput = ClmmPoolUtil.estLiquidityAndcoinAmountFromOneAmounts(
+          Number(nextParams.tick_lower),
+          Number(nextParams.tick_upper),
+          new BN(effectiveSui),
+          isAdjustCoinA,
+          false,
+          0,
+          gasEstimateArg.curSqrtPrice
+        )
+        nextParams = {
+          ...nextParams,
+          ...(isAdjustCoinA
+            ? { amount_a: fixAmount.toString(), amount_b: liquidityInput.coinAmountB.toString() }
+            : { amount_a: liquidityInput.coinAmountA.toString(), amount_b: fixAmount.toString() }),
+        }
+      }
 
       const primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
         newTx,
@@ -2088,6 +2132,11 @@ export class TransactionUtil {
 
               middleCoin = deepbookTxBuild.from as TransactionObjectArgument
               toCoin = deepbookTxBuild.to as TransactionObjectArgument
+              tx.moveCall({
+                target: `${sdk.sdkOptions.integrate.published_at}::${ClmmIntegrateUtilsModule}::send_coin`,
+                typeArguments: [basePath.fromCoin],
+                arguments: [middleCoin, tx.pure.address(recipient)],
+              })
             }
           }
           if (basePath.label === 'Magma') {

@@ -163,7 +163,7 @@ export function estPositionAPRWithMultiMethod(
   const retroRangeD = new Decimal(retroRange.toString())
 
   let m = new Decimal('0')
-  if (retroRange < 0) {
+  if (retroRange <= 0 || userRange <= 0 || histRange <= 0) {
     m = new Decimal('0')
   } else if (userRange === retroRange) {
     m = histRangeD.div(retroRangeD)

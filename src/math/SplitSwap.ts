@@ -123,15 +123,23 @@ function computeSplitSwap(
     })
   }
 
+  const decodeLiquidityNet = (rawLiquidityNet: BN): BN => {
+    if (rawLiquidityNet.isNeg()) {
+      return rawLiquidityNet
+    }
+    const asSigned = BigInt.asIntN(128, BigInt(rawLiquidityNet.toString()))
+    return new BN(asSigned.toString())
+  }
+
   for (const tick of ticks) {
+    if (tick == null) {
+      continue
+    }
     if (a2b) {
       if (poolData.currentTickIndex < tick.index) {
         continue
       }
-    } else if (poolData.currentTickIndex > tick.index) {
-      continue
-    }
-    if (tick === null) {
+    } else if (poolData.currentTickIndex >= tick.index) {
       continue
     }
     if ((a2b && sqrtPriceLimit.gt(tick.sqrtPrice)) || (!a2b && sqrtPriceLimit.lt(tick.sqrtPrice))) {
@@ -177,7 +185,8 @@ function computeSplitSwap(
 
         // When current index remainerAmount run out, we need to update the swapResult of current index amountIn
         if (stepResult.nextSqrtPrice.eq(tick.sqrtPrice)) {
-          signedLiquidityChange = a2b ? tick.liquidityNet.mul(new BN(-1)) : tick.liquidityNet
+          const liquidityNet = decodeLiquidityNet(tick.liquidityNet)
+          signedLiquidityChange = a2b ? liquidityNet.neg() : liquidityNet
           currentLiquidity = signedLiquidityChange.gt(ZERO)
             ? currentLiquidity.add(signedLiquidityChange)
             : currentLiquidity.sub(signedLiquidityChange.abs())
@@ -207,7 +216,8 @@ function computeSplitSwap(
     }
 
     if (tempStepResult.nextSqrtPrice.eq(tick.sqrtPrice)) {
-      signedLiquidityChange = a2b ? tick.liquidityNet.mul(new BN(-1)) : tick.liquidityNet
+      const liquidityNet = decodeLiquidityNet(tick.liquidityNet)
+      signedLiquidityChange = a2b ? liquidityNet.neg() : liquidityNet
       currentLiquidity = signedLiquidityChange.gt(ZERO)
         ? currentLiquidity.add(signedLiquidityChange)
         : currentLiquidity.sub(signedLiquidityChange.abs())

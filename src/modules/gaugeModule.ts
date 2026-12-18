@@ -12,6 +12,7 @@ import {
   WithdrawPosition,
 } from '../types'
 import { IModule } from '../interfaces/IModule'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import { MagmaClmmSDK } from '../sdk'
 import { asIntN, extractStructTagFromType, getMoveBits, getObjectType, unwrapMoveValue } from '../utils'
 
@@ -166,7 +167,7 @@ export class GaugeModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`user_staked_position_infos error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`user_staked_position_infos error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const res: any[] = []
@@ -199,7 +200,7 @@ export class GaugeModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPoolGaguers error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolGaguers error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolGauger = new Map<string, string>()
@@ -262,7 +263,7 @@ export class GaugeModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     let res: EpochEmission = {
@@ -354,7 +355,7 @@ export class GaugeModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getEpochRewardByPool error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getEpochRewardByPool error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const res = new Map<string, string>()

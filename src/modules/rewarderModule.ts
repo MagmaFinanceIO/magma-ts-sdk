@@ -8,6 +8,7 @@ import { MathUtil, ONE, ZERO } from '../math/utils'
 import { TickData } from '../types/clmmpool'
 import { MagmaClmmSDK } from '../sdk'
 import { IModule } from '../interfaces/IModule'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import { CollectRewarderParams, getPackagerConfigs, Pool, Position, PositionReward, Rewarder, RewarderAmountOwed } from '../types'
 import { CollectFeesQuote } from '../math'
 import { ClmmpoolsError, ConfigErrorCode, UtilsErrorCode } from '../errors/errors'
@@ -433,7 +434,7 @@ export class RewarderModule implements IModule {
 
     if (simulateRes.error != null) {
       throw new ClmmpoolsError(
-        `fetch position rewards error code: ${simulateRes.error ?? 'unknown error'}, please check config and params`,
+        `fetch position rewards error code: ${formatSimulationError(simulateRes.error)}, please check config and params`,
         ConfigErrorCode.InvalidConfig
       )
     }

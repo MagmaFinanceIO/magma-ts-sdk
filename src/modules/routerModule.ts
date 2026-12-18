@@ -1,6 +1,6 @@
 import BN from 'bn.js'
-import { Graph, GraphEdge, GraphVertex } from '@syntsugar/cc-graph'
 import { Transaction } from '@mysten/sui/transactions'
+import { Graph, GraphEdge, GraphVertex } from '../utils/graph'
 import { PreSwapWithMultiPoolParams } from '../types'
 import { checkInvalidSuiAddress, extractStructTagFromType } from '../utils'
 import { ClmmExpectSwapModule, ClmmIntegrateRouterModule, SuiAddressType } from '../types/sui'
