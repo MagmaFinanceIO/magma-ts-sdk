@@ -52,11 +52,14 @@ function mostSignificantBit(bits: bigint): bigint {
 
 function log2U128x128(input: bigint): [bigint, boolean] {
   let x = input
-  if (x === 1n) {
-    return [128n << SCALE_OFFSET, false]
-  }
   if (x === 0n) {
     throw new Error('ErrLogUnderflow')
+  }
+  if (x < 0n || x > MAX_U256) {
+    throw new Error('ErrPriceOutOfRange')
+  }
+  if (x === 1n) {
+    return [128n << SCALE_OFFSET, false]
   }
 
   x >>= 1n
@@ -129,18 +132,28 @@ function powU128x128(x: bigint, y: number): bigint {
 }
 
 function getBase(binStep: number): bigint {
+  if (!Number.isInteger(binStep) || binStep < 0 || binStep > 0xffff) {
+    throw new Error('ErrInvalidBinStep')
+  }
   return SCALE + (BigInt(binStep) << SCALE_OFFSET) / BASIS_POINT_MAX
 }
 
 export function get_storage_id_from_real_id(id: number): number {
-  const intId = Math.trunc(id)
-  if (intId >= 0) {
-    return intId + REAL_ID_SHIFT
+  if (!Number.isFinite(id)) {
+    throw new Error('ErrInvalidRealID')
   }
-  return REAL_ID_SHIFT - Math.abs(intId)
+  const intId = Math.trunc(id)
+  const storageId = intId >= 0 ? intId + REAL_ID_SHIFT : REAL_ID_SHIFT - Math.abs(intId)
+  if (storageId < 0 || storageId >= REAL_ID_SHIFT * 2) {
+    throw new Error('ErrStorageIDTooBig')
+  }
+  return storageId
 }
 
 export function get_real_id(storage_id: number): number {
+  if (!Number.isFinite(storage_id)) {
+    throw new Error('ErrStorageIDTooBig')
+  }
   const sid = Math.trunc(storage_id)
   if (sid < 0 || sid >= REAL_ID_SHIFT * 2) {
     throw new Error('ErrStorageIDTooBig')
@@ -160,13 +173,25 @@ export function get_price_x128_from_real_id(real_id: number, bin_step: number): 
 
 export function get_real_id_from_price_x128(price_x128: string, bin_step: number): number {
   const price = BigInt(price_x128)
+  if (price === 0n) {
+    throw new Error('ErrLogUnderflow')
+  }
+  if (price < 0n || price > MAX_U256) {
+    throw new Error('ErrPriceOutOfRange')
+  }
   const base = getBase(bin_step)
   const [priceAbs, pricePositive] = log2U128x128(price)
   const [baseAbs, basePositive] = log2U128x128(base)
+  if (baseAbs === 0n) {
+    throw new Error('ErrInvalidBinStep')
+  }
   const realIdAbs = priceAbs / baseAbs
   if (realIdAbs >> 32n !== 0n) {
     throw new Error('ErrSafe32')
   }
   const absNum = Number(realIdAbs)
+  if (absNum === 0) {
+    return 0
+  }
   return pricePositive !== basePositive ? -absNum : absNum
 }

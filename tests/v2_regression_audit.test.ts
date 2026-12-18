@@ -658,6 +658,23 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
     const price = get_price_x128_from_real_id(get_real_id(8391240), 50)
     expect(price).toBe('170967668064246121537697181132590453180080978')
     expect(get_real_id_from_price_x128(price, 50)).toBe(get_real_id(8391240))
+    // Avoid -0 for prices just below 1.0 and reject negative / >MAX_U256 / NaN bounds in O(1)
+    expect(Object.is(get_real_id_from_price_x128(((1n << 128n) - 1n).toString(), 50), 0)).toBe(true)
+    expect(() => get_real_id_from_price_x128('-1', 50)).toThrow(/ErrPriceOutOfRange/)
+    expect(() => get_real_id_from_price_x128((1n << 256n).toString(), 50)).toThrow(/ErrPriceOutOfRange/)
+    expect(() => get_real_id(Number.NaN)).toThrow(/ErrStorageIDTooBig/)
+    expect(() => get_storage_id_from_real_id(Number.NaN)).toThrow(/ErrInvalidRealID/)
+
+    // Bounded maxLength=3 DFS handles dense K_15 graph instantaneously
+    const dense = new Graph<string>(false)
+    const nodes = Array.from({ length: 15 }, (_, i) => new GraphVertex(`T${i}`))
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        dense.addEdge(new GraphEdge(nodes[i], nodes[j]))
+      }
+    }
+    const boundedPaths = Array.from(dense.findAllPath(dense.getVertexByKey('T0'), dense.getVertexByKey('T1'), 3))
+    expect(boundedPaths).toHaveLength(14) // 1 direct + 13 two-hop paths
 
     const g = new Graph<string>(false)
     const a = new GraphVertex('A')

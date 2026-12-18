@@ -337,7 +337,7 @@ export class RouterModule implements IModule {
     const fromVertex = this.graph.getVertexByKey(fromCoin.address)
     const toVertex = this.graph.getVertexByKey(toCoin.address)
 
-    const pathIters = this.graph.findAllPath(fromVertex, toVertex)
+    const pathIters = this.graph.findAllPath(fromVertex, toVertex, 3)
     const allPaths = Array.from(pathIters)
 
     if (allPaths.length === 0) {
