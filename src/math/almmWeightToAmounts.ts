@@ -1,5 +1,5 @@
 import BN from 'bn.js'
-import { get_price_x128_from_real_id } from '@magmaprotocol/calc_almm'
+import { get_price_x128_from_real_id } from './almmPrice'
 import Decimal from '../utils/decimal'
 
 export function getPriceOfBinByBinId(binId: number, binStep: number): Decimal {

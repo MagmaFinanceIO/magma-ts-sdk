@@ -64,7 +64,17 @@ export class MoveBcsEventDecoder {
       throw new MagmaRpcError('UNSUPPORTED_OPERATION', 'generic simulation event types are not supported')
     }
 
-    const descriptor = await this.getDatatype(event.packageId || tag.address, tag.module, tag.name)
+    let descriptor: DatatypeDescriptor
+    const primaryPackageId = tag.address || event.packageId
+    try {
+      descriptor = await this.getDatatype(primaryPackageId, tag.module, tag.name)
+    } catch (error) {
+      if (event.packageId && event.packageId !== primaryPackageId) {
+        descriptor = await this.getDatatype(event.packageId, tag.module, tag.name)
+      } else {
+        throw error
+      }
+    }
     const schema = await this.buildDatatype(descriptor, [], 0)
     const decoded = schema.parse(event.bcs)
     if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {

@@ -257,7 +257,8 @@ export class SwapModule implements IModule {
   }
 
   private transformSwapData(params: PreSwapParams, data: any) {
-    const estimatedAmountIn = data.amount_in && data.fee_amount ? new BN(data.amount_in).add(new BN(data.fee_amount)).toString() : ''
+    const estimatedAmountIn =
+      data.amount_in != null && data.fee_amount != null ? new BN(data.amount_in).add(new BN(data.fee_amount)).toString() : ''
     return {
       poolAddress: params.pool.poolAddress,
       currentSqrtPrice: params.currentSqrtPrice,
@@ -275,9 +276,8 @@ export class SwapModule implements IModule {
   private transformSwapWithMultiPoolData(params: TransPreSwapWithMultiPoolParams, jsonData: any) {
     const { data } = jsonData
 
-    console.log('json data. ', data)
-
-    const estimatedAmountIn = data.amount_in && data.fee_amount ? new BN(data.amount_in).add(new BN(data.fee_amount)).toString() : ''
+    const estimatedAmountIn =
+      data.amount_in != null && data.fee_amount != null ? new BN(data.amount_in).add(new BN(data.fee_amount)).toString() : ''
     return {
       poolAddress: params.poolAddress,
       estimatedAmountIn,

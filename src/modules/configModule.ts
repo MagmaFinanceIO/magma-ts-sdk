@@ -244,6 +244,12 @@ export class ConfigModule implements IModule {
         value: poolAddress,
       },
     })
+    if (object.error != null || object.data?.content?.dataType !== 'moveObject') {
+      throw new ClmmpoolsError(
+        `when getClmmPoolConfig get object error: ${object.error}, please check the rpc and contracts address config.`,
+        ConfigErrorCode.InvalidConfig
+      )
+    }
     const pool = this.buildClmmPoolConfig(object, transformExtensions)
     this.updateCache(cacheKey, pool, cacheTime24h)
     return pool
@@ -310,6 +316,12 @@ export class ConfigModule implements IModule {
         value: poolAddress,
       },
     })
+    if (object.error != null || object.data?.content?.dataType !== 'moveObject') {
+      throw new ClmmpoolsError(
+        `when getLaunchpadPoolConfig get object error: ${object.error}, please check the rpc and contracts address config.`,
+        ConfigErrorCode.InvalidConfig
+      )
+    }
     const pool = this.buildLaunchpadPoolConfig(object, transformExtensions)
     this.updateCache(cacheKey, pool, cacheTime24h)
     return pool
@@ -339,10 +351,14 @@ export class ConfigModule implements IModule {
       })
     })
     pool.social_media = social_medias
-    try {
-      pool.regulation = decodeURIComponent(Base64.decode(pool.regulation).replace(/%/g, '%25'))
-    } catch (error) {
-      pool.regulation = Base64.decode(pool.regulation)
+    if (typeof pool.regulation === 'string') {
+      try {
+        pool.regulation = decodeURIComponent(Base64.decode(pool.regulation).replace(/%/g, '%25'))
+      } catch (error) {
+        pool.regulation = Base64.decode(pool.regulation)
+      }
+    } else {
+      pool.regulation = ''
     }
 
     return pool

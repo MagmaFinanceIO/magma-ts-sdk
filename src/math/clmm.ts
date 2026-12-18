@@ -512,7 +512,7 @@ export class ClmmPoolUtil {
         throw new ClmmpoolsError('lower tick cannot calculate liquidity by coinB', MathErrorCode.NotSupportedThisCoin)
       }
       liquidity = estimateLiquidityForCoinA(lowerSqrtPrice, upperSqrtPrice, coinAmount)
-    } else if (currentTick > upperTick) {
+    } else if (currentTick >= upperTick) {
       if (iscoinA) {
         throw new ClmmpoolsError('upper tick cannot calculate liquidity by coinA', MathErrorCode.NotSupportedThisCoin)
       }

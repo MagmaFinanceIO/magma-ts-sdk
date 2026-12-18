@@ -19,6 +19,7 @@ import {
 } from '../types'
 import { checkInvalidSuiAddress, extractStructTagFromType, getMoveIdValue, getMoveTypeName, getObjectFields } from '../utils'
 import { IModule } from '../interfaces/IModule'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import { MagmaClmmSDK } from '../sdk'
 import { TransactionUtil } from '../utils/transaction-util'
 
@@ -594,7 +595,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [lockSummaryEvent] = requireSimulationEvents(simulateRes, 'LockSummary', 'lock_summary')
@@ -654,7 +655,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const res = new Map<LockID, ALockSummary>()
@@ -691,7 +692,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [summaryEvent] = requireSimulationEvents(simulateRes, 'Summary', 'all_lock_summary')
@@ -735,7 +736,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolWeights: PoolWeight[] = []
@@ -789,7 +790,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolFeeRewardTokens = new Map<LockID, string[]>()
@@ -831,7 +832,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolRewardTokens = new Map<string, string[]>()
@@ -890,7 +891,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolBirbeRewardTokens = new Map<LockID, string[]>()
@@ -933,7 +934,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`all_lock_summary error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`all_lock_summary error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolBirbeRewardTokens = new Map<string, string[]>()
@@ -1010,7 +1011,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPoolIncentiveRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolIncentiveRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolFeeRewardTokens = new Map<LockID, Map<PoolID, Coin[]>>()
@@ -1086,7 +1087,7 @@ export class LockModule implements IModule {
       sender: simulationAccount.address,
     })
     if (simulateRes.error != null) {
-      throw new Error(`getPoolFeeRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolFeeRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     requireSimulationEvents(simulateRes, 'ClaimableVotingFee', 'claimable_voting_fee_rewards').forEach((item: any) => {
@@ -1181,7 +1182,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPoolIncentiveRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolIncentiveRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolBribeRewardTokens = new Map<LockID, Map<PoolID, Coin[]>>()
@@ -1272,7 +1273,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPoolIncentiveRewards error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolIncentiveRewards error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     requireSimulationEvents(simulateRes, 'ClaimableVotingBribes', 'claimable_voting_bribes').forEach((item: any) => {
@@ -1313,7 +1314,7 @@ export class LockModule implements IModule {
     })
 
     if (simulateRes.error != null) {
-      throw new Error(`getPoolBribeRewardTokens error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`getPoolBribeRewardTokens error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const poolBirbeRewardTokens = new Map<string, string[]>()
@@ -1354,7 +1355,7 @@ export class LockModule implements IModule {
       sender: simulationAccount.address,
     })
     if (simulateRes.error != null) {
-      throw new Error(`lock_voting_stats error code: ${simulateRes.error ?? 'unknown error'}`)
+      throw new Error(`lock_voting_stats error code: ${formatSimulationError(simulateRes.error)}`)
     }
 
     const [lockVotingStatsEvent] = requireSimulationEvents(simulateRes, 'EventLockVotingStats', 'lock_voting_stats')

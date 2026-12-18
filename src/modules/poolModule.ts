@@ -27,6 +27,7 @@ import {
   CoinAsset,
 } from '../types'
 import { TransactionUtil } from '../utils/transaction-util'
+import { formatSimulationError } from './rpc/simulationAdapter'
 import { tickScore } from '../math'
 import { extractStructTagFromType, isSortedSymbols } from '../utils/contracts'
 import { TickData } from '../types/clmmpool'
@@ -655,7 +656,7 @@ export class PoolModule implements IModule {
 
     if (simulateRes.error != null) {
       throw new ClmmpoolsError(
-        `getTicks error code: ${simulateRes.error ?? 'unknown error'}, please check config and tick object ids`,
+        `getTicks error code: ${formatSimulationError(simulateRes.error)}, please check config and tick object ids`,
         PoolErrorCode.InvalidTickObjectId
       )
     }
@@ -706,7 +707,7 @@ export class PoolModule implements IModule {
 
       if (simulateRes.error != null) {
         throw new ClmmpoolsError(
-          `fetch position reward error code: ${simulateRes.error ?? 'unknown error'}, please check config and tick object ids`,
+          `fetch position reward error code: ${formatSimulationError(simulateRes.error)}, please check config and tick object ids`,
           PositionErrorCode.InvalidPositionRewardObject
         )
       }

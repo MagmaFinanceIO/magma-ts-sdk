@@ -211,8 +211,16 @@ export function autoFillXByStrategy(
   }
 }
 
-function assignLeftAmountX(activeId: number, binStep: number, maxBinId: number, amountX: BN, strategyType: StrategyType): BinDisplay[] {
-  if (maxBinId < activeId) {
+function assignLeftAmountX(
+  activeId: number,
+  binStep: number,
+  minBinId: number,
+  maxBinId: number,
+  amountX: BN,
+  strategyType: StrategyType
+): BinDisplay[] {
+  const startBinId = Math.max(activeId, minBinId)
+  if (maxBinId < startBinId) {
     return []
   }
   let weights: {
@@ -221,15 +229,15 @@ function assignLeftAmountX(activeId: number, binStep: number, maxBinId: number, 
   }[] = []
   switch (strategyType) {
     case StrategyType.Spot: {
-      weights = toWeightSpotBalanced(activeId, maxBinId)
+      weights = toWeightSpotBalanced(startBinId, maxBinId)
       break
     }
     case StrategyType.Curve: {
-      weights = toWeightDecendingOrder(activeId, maxBinId)
+      weights = toWeightDecendingOrder(startBinId, maxBinId)
       break
     }
     case StrategyType.BidAsk: {
-      weights = toWeightAscendingOrder(activeId, maxBinId)
+      weights = toWeightAscendingOrder(startBinId, maxBinId)
       break
     }
   }
@@ -243,8 +251,9 @@ function assignLeftAmountX(activeId: number, binStep: number, maxBinId: number, 
   })
 }
 
-function assignLeftAmountY(activeId: number, minBinId: number, amountY: BN, strategyType: StrategyType): BinDisplay[] {
-  if (minBinId > activeId) {
+function assignLeftAmountY(activeId: number, minBinId: number, maxBinId: number, amountY: BN, strategyType: StrategyType): BinDisplay[] {
+  const endBinId = Math.min(activeId, maxBinId)
+  if (minBinId > endBinId) {
     return []
   }
   let weights: {
@@ -253,15 +262,15 @@ function assignLeftAmountY(activeId: number, minBinId: number, amountY: BN, stra
   }[] = []
   switch (strategyType) {
     case StrategyType.Spot: {
-      weights = toWeightSpotBalanced(minBinId, activeId)
+      weights = toWeightSpotBalanced(minBinId, endBinId)
       break
     }
     case StrategyType.Curve: {
-      weights = toWeightAscendingOrder(minBinId, activeId)
+      weights = toWeightAscendingOrder(minBinId, endBinId)
       break
     }
     case StrategyType.BidAsk: {
-      weights = toWeightDecendingOrder(minBinId, activeId)
+      weights = toWeightDecendingOrder(minBinId, endBinId)
       break
     }
   }
@@ -549,11 +558,11 @@ export function toAmountsBothSideByStrategy(
   })
 
   if (amountXLeft.gt(new BN(0))) {
-    const xAssigned = assignLeftAmountX(activeId, binStep, maxBinId, amountXLeft, strategyType)
+    const xAssigned = assignLeftAmountX(activeId, binStep, minBinId, maxBinId, amountXLeft, strategyType)
     res = mergeBinDisplay(res, xAssigned)
   }
   if (amountYLeft.gt(new BN(0))) {
-    const yAssigned = assignLeftAmountY(activeId, minBinId, amountYLeft, strategyType)
+    const yAssigned = assignLeftAmountY(activeId, minBinId, maxBinId, amountYLeft, strategyType)
     res = mergeBinDisplay(res, yAssigned)
   }
 

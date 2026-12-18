@@ -6,13 +6,17 @@ import { Transaction } from '@mysten/sui/transactions'
 import { toBase64 } from '@mysten/sui/utils'
 import { initMainnetSDK, clmmMainnet } from '../src/config/mainnet'
 import { initTestnetSDK, clmmTestnet } from '../src/config/testnet'
-import { estPoolAPR, estPositionAPRWithDeltaMethod } from '../src/math/apr'
+import { estPoolAPR, estPositionAPRWithDeltaMethod, estPositionAPRWithMultiMethod } from '../src/math/apr'
+import { get_price_x128_from_real_id, get_real_id, get_real_id_from_price_x128, get_storage_id_from_real_id } from '../src/math/almmPrice'
+import { StrategyType, toAmountsBothSideByStrategy } from '../src/math/almmStrategy'
 import { autoFillXByWeight, autoFillYByWeight, toAmountBothSide } from '../src/math/almmWeightToAmounts'
 import { ClmmPoolUtil, computeSwapStep } from '../src/math/clmm'
+import { SplitSwap, SplitUnit } from '../src/math/SplitSwap'
 import { Percentage } from '../src/math/percentage'
 import { MathUtil } from '../src/math/utils'
 import { TickMath } from '../src/math/tick'
 import { BinMath } from '../src/math/bin'
+import { Graph, GraphEdge, GraphVertex } from '../src/utils/graph'
 import { serializeDynamicFieldName } from '../src/modules/rpc/dynamicFieldAdapter'
 import { toLegacyObjectResponse } from '../src/modules/rpc/objectAdapter'
 import { validateEndpoint } from '../src/modules/rpc/validation'
@@ -646,5 +650,72 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
       },
     } as any)
     expect(pos.bin_real_ids).toEqual([])
+  })
+
+  test('pure TS almmPrice matches calc_almm reference vectors and Graph finds simple paths', () => {
+    expect(get_storage_id_from_real_id(7787)).toBe(8396395)
+    expect(get_real_id(8396395)).toBe(7787)
+    const price = get_price_x128_from_real_id(get_real_id(8391240), 50)
+    expect(price).toBe('170967668064246121537697181132590453180080978')
+    expect(get_real_id_from_price_x128(price, 50)).toBe(get_real_id(8391240))
+
+    const g = new Graph<string>(false)
+    const a = new GraphVertex('A')
+    const b = new GraphVertex('B')
+    const c = new GraphVertex('C')
+    g.addEdge(new GraphEdge(a, b)).addEdge(new GraphEdge(b, c)).addEdge(new GraphEdge(a, c))
+    const paths = Array.from(g.findAllPath(g.getVertexByKey('A'), g.getVertexByKey('C'))).map((p) =>
+      p.map((v) => v.value).join('->')
+    )
+    expect(paths.sort()).toEqual(['A->B->C', 'A->C'])
+  })
+
+  test('toAmountsBothSideByStrategy never leaks dust into out-of-range bins', () => {
+    const askBins = toAmountsBothSideByStrategy(100, 10, 105, 110, new BN(1003), new BN(0), new BN(0), new BN(0), StrategyType.Spot)
+    expect(askBins.every((b) => b.binId >= 105 && b.binId <= 110)).toBe(true)
+
+    const bidBins = toAmountsBothSideByStrategy(100, 10, 90, 95, new BN(0), new BN(1003), new BN(0), new BN(0), StrategyType.Spot)
+    expect(bidBins.every((b) => b.binId >= 90 && b.binId <= 95)).toBe(true)
+  })
+
+  test('estLiquidityAndcoinAmountFromOneAmounts handles currentTick === upperTick and multi-method APR guards zero range', () => {
+    const upperSqrtPrice = TickMath.tickIndexToSqrtPriceX64(1000)
+    expect(() =>
+      ClmmPoolUtil.estLiquidityAndcoinAmountFromOneAmounts(-1000, 1000, new BN(1000), true, true, 0.01, upperSqrtPrice)
+    ).toThrow(/upper tick/)
+    expect(estPositionAPRWithMultiMethod(10, 10, 10, 10).toString()).toBe('0')
+  })
+
+  test('SplitSwap decodes unsigned 128-bit two-complement negative liquidityNet safely', () => {
+    const twoPow128 = 1n << 128n
+    const negLiq = new BN((twoPow128 - 500_000n).toString())
+    const tick100: any = {
+      index: 100,
+      sqrtPrice: TickMath.tickIndexToSqrtPriceX64(100),
+      liquidityNet: negLiq,
+      liquidityGross: new BN('500000'),
+    }
+    const swapper = new SplitSwap(
+      new BN('1000000'),
+      SplitUnit.HUNDRED,
+      {
+        coinTypeA: SUI,
+        coinTypeB: USDC,
+        current_sqrt_price: TickMath.tickIndexToSqrtPriceX64(0).toString(),
+        current_tick_index: 0,
+        fee_growth_global_a: '0',
+        fee_growth_global_b: '0',
+        fee_protocol_coin_a: '0',
+        fee_protocol_coin_b: '0',
+        fee_rate: 2500,
+        liquidity: '1000000',
+        tickSpacing: 10,
+      } as any,
+      false,
+      true,
+      [tick100]
+    )
+    const res = swapper.computeSwap()
+    expect(res.amountOutArray[1].gte(new BN(0))).toBe(true)
   })
 })

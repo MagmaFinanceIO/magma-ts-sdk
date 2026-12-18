@@ -1,4 +1,4 @@
-import { get_price_x128_from_real_id, get_real_id_from_price_x128 } from '@magmaprotocol/calc_almm'
+import { get_price_x128_from_real_id, get_real_id_from_price_x128 } from './almmPrice'
 import Decimal from '../utils/decimal'
 
 export class BinMath {

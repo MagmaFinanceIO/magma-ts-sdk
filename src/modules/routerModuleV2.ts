@@ -181,7 +181,7 @@ export class RouterModuleV2 implements IModule {
     let apiUrl = this.sdk.sdkOptions.aggregatorUrl
     if (lpChanges.length > 0) {
       const url = new URL(apiUrl)
-      apiUrl = `${url.protocol}//${url.hostname}/router_with_lp_changes`
+      apiUrl = `${url.origin}/router_with_lp_changes`
       options = {
         method: 'POST',
         headers: {
@@ -337,7 +337,7 @@ export class RouterModuleV2 implements IModule {
     let apiUrl = this.sdk.sdkOptions.aggregatorUrl
     if (lpChanges.length > 0) {
       const url = new URL(apiUrl)
-      apiUrl = `${url.protocol}//${url.hostname}/router_with_lp_changes`
+      apiUrl = `${url.origin}/router_with_lp_changes`
       options = {
         method: 'POST',
         headers: {
