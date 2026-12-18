@@ -1022,7 +1022,7 @@ export class LockModule implements IModule {
             poolFeeRewardTokens.get(lock_id)?.set(rewardTokens.key.name, [])
           }
           poolFeeRewardTokens.get(lock_id)?.get(rewardTokens.key.name)?.push({
-            kind: CoinType.Incentive,
+            kind: CoinType.Fee,
             token_addr: token.key,
             amount: token.value,
           })

@@ -14,6 +14,7 @@ type Decimal = BaseDecimal
 namespace Decimal {
   export type Instance = BaseDecimal.Instance
   export type Value = BaseDecimal.Value
+  export type Rounding = BaseDecimal.Rounding
 }
 
 export default Decimal

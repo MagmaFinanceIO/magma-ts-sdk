@@ -27,12 +27,15 @@ export function getLiquidityAndCoinYByCoinX(
     return -1
   }
 
-  const coinYAmount = coinInVal.mul(reserveOutSize).div(reserveInSize)
-  // const sqrtSupply = reserveInSize.mul(reserveOutSize).sqrt()
-  const sqrtSupply = lpSupply
+  const inVal = d(coinInVal)
+  const resIn = d(reserveInSize)
+  const resOut = d(reserveOutSize)
+  const sqrtSupply = d(lpSupply)
 
-  const lpX = coinInVal.div(reserveInSize).mul(sqrtSupply)
-  const lpY = coinYAmount.div(reserveOutSize).mul(sqrtSupply)
+  const coinYAmount = inVal.mul(resOut).div(resIn)
+
+  const lpX = inVal.div(resIn).mul(sqrtSupply)
+  const lpY = coinYAmount.div(resOut).mul(sqrtSupply)
   const lpAmount = Decimal.min(lpX, lpY)
   return {
     coinYAmount,
@@ -54,10 +57,10 @@ export function getCoinXYForLiquidity(
     throw new ClmmpoolsError('reserveInSize or reserveOutSize can not be equal or less than zero', MathErrorCode.InvalidReserveAmount)
   }
 
-  // const sqrtSupply = reserveInSize.mul(reserveOutSize).sqrt()
-  const sqrtSupply = lpSuply
-  const coinXAmount = liquidity.div(sqrtSupply).mul(reserveInSize)
-  const coinYAmount = liquidity.div(sqrtSupply).mul(reserveOutSize)
+  const liq = d(liquidity)
+  const sqrtSupply = d(lpSuply)
+  const coinXAmount = liq.div(sqrtSupply).mul(d(reserveInSize))
+  const coinYAmount = liq.div(sqrtSupply).mul(d(reserveOutSize))
 
   return {
     coinXAmount,

@@ -220,6 +220,7 @@ export class RpcModule {
           hasNextPage: response.hasNextPage,
         }
       } catch (cause) {
+        if (cause instanceof MagmaRpcError) throw cause
         throw toTransportError('getOwnedObjectsByPage', cause)
       }
     })
@@ -267,6 +268,7 @@ export class RpcModule {
           objectDataResponses.push(toLegacyObjectResponse(item, batchIds[index]))
         })
       } catch (cause) {
+        if (cause instanceof MagmaRpcError) throw cause
         throw toTransportError('batchGetObjects', cause)
       }
     }
@@ -285,6 +287,7 @@ export class RpcModule {
       })
       return toLegacyObjectResponse(response.object)
     } catch (cause) {
+      if (cause instanceof MagmaRpcError) throw cause
       if (isNotFoundError(cause)) {
         return { error: { code: 'notExists', object_id: objectId } }
       }
@@ -362,7 +365,7 @@ export class RpcModule {
       return {
         ...transaction,
         effects: transaction?.effects,
-        events: transaction?.events?.map(toLegacyEvent),
+        events: transaction?.events?.map((event: any) => toLegacyEvent(event)),
         balanceChanges: transaction?.balanceChanges,
       }
     } catch (cause) {
@@ -397,7 +400,7 @@ export class RpcModule {
       return {
         ...transaction,
         digest: input.digest,
-        events: transaction?.events?.map(toLegacyEvent),
+        events: transaction?.events?.map((event: any) => toLegacyEvent(event)),
         effects: transaction?.effects,
         balanceChanges: transaction?.balanceChanges,
       }
