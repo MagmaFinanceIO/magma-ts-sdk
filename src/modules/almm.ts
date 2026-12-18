@@ -205,15 +205,18 @@ export class AlmmModule implements IModule {
       })
 
       const poolId = getMoveIdValue(fields.id) || obj.data.objectId
+      const binStep = Number(fields.bin_step)
+      const baseFactor = Number(paramsFields.base_factor)
+      const activeIndex = Number(paramsFields.active_index)
       const poolInfo: AlmmPoolInfo = {
         pool_id: poolId,
-        bin_step: fields.bin_step,
+        bin_step: binStep,
         coin_a: getMoveTypeName(fields.x),
         coin_b: getMoveTypeName(fields.y),
-        base_factor: paramsFields.base_factor,
-        base_fee: (paramsFields.base_factor * fields.bin_step) / 1e9,
-        active_index: paramsFields.active_index,
-        real_bin_id: get_real_id(paramsFields.active_index),
+        base_factor: baseFactor,
+        base_fee: (baseFactor * binStep) / 1e9,
+        active_index: activeIndex,
+        real_bin_id: get_real_id(activeIndex),
         coinAmountA: fields.reserve_x,
         coinAmountB: fields.reserve_y,
         liquidity: fields.liquidity,

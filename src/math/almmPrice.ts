@@ -131,18 +131,34 @@ function powU128x128(x: bigint, y: number): bigint {
   return invert ? MAX_U256 / result : result
 }
 
+function coerceNumericInput(value: number | string): number {
+  if (typeof value === 'number') {
+    return value
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.length === 0) {
+      return Number.NaN
+    }
+    return Number(trimmed)
+  }
+  return Number.NaN
+}
+
 function getBase(binStep: number): bigint {
-  if (!Number.isInteger(binStep) || binStep < 0 || binStep > 0xffff) {
+  const step = coerceNumericInput(binStep)
+  if (!Number.isInteger(step) || step < 0 || step > 0xffff) {
     throw new Error('ErrInvalidBinStep')
   }
-  return SCALE + (BigInt(binStep) << SCALE_OFFSET) / BASIS_POINT_MAX
+  return SCALE + (BigInt(step) << SCALE_OFFSET) / BASIS_POINT_MAX
 }
 
 export function get_storage_id_from_real_id(id: number): number {
-  if (!Number.isFinite(id)) {
+  const numId = coerceNumericInput(id)
+  if (!Number.isFinite(numId)) {
     throw new Error('ErrInvalidRealID')
   }
-  const intId = Math.trunc(id)
+  const intId = Math.trunc(numId)
   const storageId = intId >= 0 ? intId + REAL_ID_SHIFT : REAL_ID_SHIFT - Math.abs(intId)
   if (storageId < 0 || storageId >= REAL_ID_SHIFT * 2) {
     throw new Error('ErrStorageIDTooBig')
@@ -151,10 +167,11 @@ export function get_storage_id_from_real_id(id: number): number {
 }
 
 export function get_real_id(storage_id: number): number {
-  if (!Number.isFinite(storage_id)) {
+  const numSid = coerceNumericInput(storage_id)
+  if (!Number.isFinite(numSid)) {
     throw new Error('ErrStorageIDTooBig')
   }
-  const sid = Math.trunc(storage_id)
+  const sid = Math.trunc(numSid)
   if (sid < 0 || sid >= REAL_ID_SHIFT * 2) {
     throw new Error('ErrStorageIDTooBig')
   }
