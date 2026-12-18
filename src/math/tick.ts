@@ -162,7 +162,7 @@ function tickIndexToSqrtPriceNegative(tickIndex: number) {
 
 export class TickMath {
   static priceToSqrtPriceX64(price: Decimal, decimalsA: number, decimalsB: number): BN {
-    return MathUtil.toX64(price.mul(Decimal.pow(10, decimalsB - decimalsA)).sqrt())
+    return MathUtil.toX64(Decimal.mul(price, Decimal.pow(10, decimalsB - decimalsA)).sqrt())
   }
 
   static sqrtPriceX64ToPrice(sqrtPriceX64: BN, decimalsA: number, decimalsB: number): Decimal {

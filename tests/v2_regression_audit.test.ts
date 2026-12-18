@@ -6,13 +6,14 @@ import { initMainnetSDK, clmmMainnet } from '../src/config/mainnet'
 import { initTestnetSDK, clmmTestnet } from '../src/config/testnet'
 import { estPoolAPR, estPositionAPRWithDeltaMethod } from '../src/math/apr'
 import { MathUtil } from '../src/math/utils'
+import { TickMath } from '../src/math/tick'
 import { BinMath } from '../src/math/bin'
 import { toLegacyObjectResponse } from '../src/modules/rpc/objectAdapter'
 import { RpcModule } from '../src/modules/rpcModule'
 import { buildTickData } from '../src/utils/common'
 import { TxBlock } from '../src/utils/tx-block'
 import { toBuffer } from '../src/utils/hex'
-import { fromDecimalsAmount } from '../src/utils/numbers'
+import { d, fromDecimalsAmount, toDecimalsAmount } from '../src/utils/numbers'
 import { TransactionUtil } from '../src/utils/transaction-util'
 
 const VALID_ADDR = '0x00000000000000000000000000000000000000000000000000000000000000aa'
@@ -271,5 +272,61 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
     const page = await rpc.getDynamicFields({ parentId: POOL_ID })
     expect(page.data[0].objectType).toBe('0x4a35::skip_list::Node<0x4a35::tick::Tick>')
     expect(page.data[0].name.value).toBe(`0x${'01'.repeat(32)}`)
+  })
+
+  test('getTransactionBlock preserves event parsedJson/parsedBcs (not array indices 0, 1, ...)', async () => {
+    const mockGrpc: any = {
+      getTransaction: jest.fn(async () => ({
+        $kind: 'Transaction',
+        Transaction: {
+          status: { success: true, error: null },
+          effects: { status: { success: true, error: null } },
+          events: [
+            { eventType: '0x2::test::EventA', bcs: new Uint8Array([1]), json: { a: '1' } },
+            { eventType: '0x2::test::EventB', bcs: new Uint8Array([2]), json: { b: '2' } },
+          ],
+        },
+      })),
+    }
+    const rpc = new RpcModule({ network: 'mainnet', client: mockGrpc })
+    const res = await rpc.getTransactionBlock({
+      digest: '11111111111111111111111111111111',
+      options: { showEvents: true, showEffects: true },
+    })
+    expect(res.events).toHaveLength(2)
+    expect(res.events[0].parsedBcs).toBeNull()
+    expect(res.events[0].parsedJson).toEqual({ a: '1' })
+    expect(res.events[1].parsedBcs).toBeNull()
+    expect(res.events[1].parsedJson).toEqual({ b: '2' })
+  })
+
+  test('foreign 20-digit Decimal instances are re-wrapped at 64-digit precision and toDecimalsAmount accepts any rounding mode', () => {
+    const foreign = new BaseDecimal('100000.123456789123456')
+    const fromForeign = TickMath.priceToSqrtPriceX64(foreign, 6, 9)
+    const fromInternal = TickMath.priceToSqrtPriceX64(d('100000.123456789123456'), 6, 9)
+    expect(fromForeign.toString()).toBe(fromInternal.toString())
+
+    expect(toDecimalsAmount('1.0000001', 6, BaseDecimal.ROUND_UP)).toBe('1000001')
+    expect(toDecimalsAmount('1.0000001', 6, BaseDecimal.ROUND_DOWN)).toBe('1000000')
+  })
+
+  test('createPoolTransactionPayload rejects equivalent short/padded same-coin pair', async () => {
+    const sdk = initMainnetSDK()
+    sdk.senderAddress = VALID_ADDR
+    await expect(
+      sdk.Pool.createPoolTransactionPayload({
+        coinTypeA: '0x2::sui::SUI',
+        coinTypeB: SUI,
+        tick_spacing: 2,
+        initialize_sqrt_price: '18446744073709551616',
+        uri: '',
+        amount_a: 0,
+        amount_b: 0,
+        fix_amount_a: true,
+        tick_lower: -2,
+        tick_upper: 2,
+        slippage: 0.01,
+      } as any)
+    ).rejects.toThrow('canonical CLMM order')
   })
 })

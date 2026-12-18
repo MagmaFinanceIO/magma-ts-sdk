@@ -767,17 +767,19 @@ export class TransactionUtil {
       params = await TransactionUtil.fixSwapParams(sdk, params, gasEstimateArg)
 
       const primaryCoinInputA = TransactionUtil.buildCoinForAmount(
-        tx,
+        newTx,
         allCoinAsset,
         params.a2b ? BigInt(params.by_amount_in ? params.amount : params.amount_limit) : BigInt(0),
-        params.coinTypeA
+        params.coinTypeA,
+        false
       )
 
       const primaryCoinInputB = TransactionUtil.buildCoinForAmount(
-        tx,
+        newTx,
         allCoinAsset,
         params.a2b ? BigInt(0) : BigInt(params.by_amount_in ? params.amount : params.amount_limit),
-        params.coinTypeB
+        params.coinTypeB,
+        false
       )
 
       tx = TransactionUtil.buildSwapTransactionArgs(newTx, params, sdk.sdkOptions, primaryCoinInputA, primaryCoinInputB)
@@ -1310,7 +1312,7 @@ export class TransactionUtil {
       params = await TransactionUtil.fixSwapParams(sdk, params, gasEstimateArg)
 
       const primaryCoinInputA = TransactionUtil.buildCoinForAmount(
-        tx,
+        newTx,
         allCoinAsset,
         params.a2b ? BigInt(params.by_amount_in ? params.amount : params.amount_limit) : BigInt(0),
         params.coinTypeA,
@@ -1319,7 +1321,7 @@ export class TransactionUtil {
       )
 
       const primaryCoinInputB = TransactionUtil.buildCoinForAmount(
-        tx,
+        newTx,
         allCoinAsset,
         params.a2b ? BigInt(0) : BigInt(params.by_amount_in ? params.amount : params.amount_limit),
         params.coinTypeB,

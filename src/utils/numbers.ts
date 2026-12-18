@@ -1,7 +1,7 @@
 import Decimal from './decimal'
 
 export function d(value?: Decimal.Value): Decimal.Instance {
-  if (Decimal.isDecimal(value)) {
+  if (Decimal.isDecimal(value) && value.constructor === Decimal) {
     return value as Decimal
   }
 
@@ -12,7 +12,11 @@ export function decimalsMultiplier(decimals?: Decimal.Value): Decimal.Instance {
   return d(10).pow(d(decimals).abs())
 }
 
-export function toDecimalsAmount(amount: number | string, decimals: number | string, rounding = Decimal.ROUND_DOWN): string {
+export function toDecimalsAmount(
+  amount: number | string,
+  decimals: number | string,
+  rounding: Decimal.Rounding = Decimal.ROUND_DOWN
+): string {
   return d(amount)
     .mul(decimalsMultiplier(d(decimals)))
     .toFixed(0, rounding)

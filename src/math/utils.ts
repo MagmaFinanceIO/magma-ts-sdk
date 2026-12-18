@@ -24,11 +24,11 @@ export class MathUtil {
   }
 
   static toX64_Decimal(num: Decimal): Decimal {
-    return num.mul(Decimal.pow(2, 64))
+    return Decimal.mul(num, Decimal.pow(2, 64))
   }
 
   static toX64(num: Decimal): BN {
-    return new BN(num.mul(Decimal.pow(2, 64)).floor().toFixed())
+    return new BN(Decimal.mul(num, Decimal.pow(2, 64)).floor().toFixed(0))
   }
 
   static fromX64(num: BN): Decimal {
@@ -36,7 +36,7 @@ export class MathUtil {
   }
 
   static fromX64_Decimal(num: Decimal): Decimal {
-    return num.mul(Decimal.pow(2, -64))
+    return Decimal.mul(num, Decimal.pow(2, -64))
   }
 
   static fromX64_BN(num: BN): BN {
