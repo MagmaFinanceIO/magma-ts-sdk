@@ -58,7 +58,7 @@ export class Graph<T = string> {
     return this
   }
 
-  *findAllPath(startVertex?: GraphVertex<T>, endVertex?: GraphVertex<T>): IterableIterator<GraphVertex<T>[]> {
+  *findAllPath(startVertex?: GraphVertex<T>, endVertex?: GraphVertex<T>, maxLength?: number): IterableIterator<GraphVertex<T>[]> {
     if (!startVertex || !endVertex) {
       return
     }
@@ -67,16 +67,23 @@ export class Graph<T = string> {
     if (!this.vertices.has(startKey) || !this.vertices.has(endKey)) {
       return
     }
+    if (maxLength !== undefined && maxLength < 1) {
+      return
+    }
 
     const visited = new Set<string>([startKey])
     const currentPath: GraphVertex<T>[] = [this.vertices.get(startKey)!]
+    const { adjacency, vertices } = this
 
-    const dfs = (currentKey: string, results: GraphVertex<T>[][]): void => {
+    function* dfs(currentKey: string): IterableIterator<GraphVertex<T>[]> {
       if (currentKey === endKey) {
-        results.push([...currentPath])
+        yield [...currentPath]
         return
       }
-      const neighbors = this.adjacency.get(currentKey)
+      if (maxLength !== undefined && currentPath.length >= maxLength) {
+        return
+      }
+      const neighbors = adjacency.get(currentKey)
       if (!neighbors) {
         return
       }
@@ -84,22 +91,18 @@ export class Graph<T = string> {
         if (visited.has(nextKey)) {
           continue
         }
-        const nextVertex = this.vertices.get(nextKey)
+        const nextVertex = vertices.get(nextKey)
         if (!nextVertex) {
           continue
         }
         visited.add(nextKey)
         currentPath.push(nextVertex)
-        dfs(nextKey, results)
+        yield* dfs(nextKey)
         currentPath.pop()
         visited.delete(nextKey)
       }
     }
 
-    const results: GraphVertex<T>[][] = []
-    dfs(startKey, results)
-    for (const path of results) {
-      yield path
-    }
+    yield* dfs(startKey)
   }
 }
