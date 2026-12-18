@@ -76,6 +76,15 @@ export function estPositionAPRWithDeltaMethod(
   const rewarder1Price = new Decimal(rewarder1PriceStr)
   const rewarder2Price = new Decimal(rewarder2PriceStr)
 
+  if (currentTickIndex < lowerTickIndex || currentTickIndex >= upperTickIndex) {
+    return {
+      feeAPR: new Decimal(0),
+      posRewarder0APR: new Decimal(0),
+      posRewarder1APR: new Decimal(0),
+      posRewarder2APR: new Decimal(0),
+    }
+  }
+
   const lowerSqrtPriceX64 = TickMath.tickIndexToSqrtPriceX64(lowerTickIndex)
   const upperSqrtPriceX64 = TickMath.tickIndexToSqrtPriceX64(upperTickIndex)
   const lowerSqrtPriceD = MathUtil.fromX64(lowerSqrtPriceX64)

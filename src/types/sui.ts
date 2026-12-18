@@ -1,5 +1,5 @@
 import { TransactionArgument } from '@mysten/sui/transactions'
-import Decimal from 'decimal.js'
+import type { Decimal } from 'decimal.js'
 import { ClmmpoolsError, TypesErrorCode } from '../errors/errors'
 
 /**

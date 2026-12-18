@@ -489,6 +489,15 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
               bcs: bcs.string().serialize('hello').toBytes(),
             },
           },
+          {
+            $kind: 'DynamicField',
+            fieldId: POS_ID,
+            valueType: 'u64',
+            name: {
+              type: 'vector<0x2::object::ID>',
+              bcs: new Uint8Array([0]),
+            },
+          },
         ],
         cursor: null,
         hasNextPage: false,
@@ -503,20 +512,27 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
 
     const tx = new Transaction()
     tx.setSender(VALID_ADDR)
-    expect(await rpc.calculationTxGas(tx)).toBe(0)
+    expect(await rpc.calculationTxGas(tx)).toBe(100)
 
     const page = await rpc.getDynamicFields({ parentId: POOL_ID })
     expect(page.data[0].name.value).toBe('hello')
+    expect(page.data[1].name.value).toBeUndefined()
   })
 
-  test('serializeDynamicFieldName accepts padded canonical IDs and validateEndpoint allows fc/fd domains', () => {
+  test('serializeDynamicFieldName accepts padded canonical IDs and validateEndpoint enforces IPv6/mapped-IPv4 rules', () => {
     const paddedIdBytes = serializeDynamicFieldName({
       type: '0x0000000000000000000000000000000000000000000000000000000000000002::object::ID',
       value: POOL_ID,
     })
     expect(paddedIdBytes).toHaveLength(32)
+    expect(() => serializeDynamicFieldName({ type: 'vector<0x2::object::ID>', value: [] })).toThrow(/unsupported dynamic field/)
     expect(validateEndpoint('https://fdrpc.sui.io')).toBe('https://fdrpc.sui.io/')
+    expect(validateEndpoint('https://[fd::1]/')).toBe('https://[fd::1]/')
     expect(() => validateEndpoint('https://[fd00::1]/')).toThrow(/Private and loopback/)
+    expect(() => validateEndpoint('https://[fe90::1]/')).toThrow(/Private and loopback/)
+    expect(() => validateEndpoint('https://[::]/')).toThrow(/Private and loopback/)
+    expect(() => validateEndpoint('https://[::ffff:127.0.0.1]/')).toThrow(/Private and loopback/)
+    expect(() => validateEndpoint('https://[::ffff:169.254.169.254]/')).toThrow(/Private and loopback/)
   })
 
   test('CLMM computeSwapStep zero liquidity, updateFeeRate subtraction, ALMM weight guards, and APR scaling', () => {
@@ -567,6 +583,43 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
     )
     expect(smallDepositApr.feeAPR.gt(0)).toBe(true)
     expect(smallDepositApr.feeAPR.isFinite()).toBe(true)
+
+    // Out-of-range position must return 0 APR (not negative/cancelled TVL)
+    const outOfRangeApr = estPositionAPRWithDeltaMethod(
+      0,
+      1000,
+      2000,
+      new BN('18446744073709551616'),
+      new BN('1000000000000'),
+      6,
+      6,
+      9,
+      9,
+      9,
+      2500,
+      '100',
+      '0',
+      new BN('10000000000'),
+      new BN('10000000000'),
+      '100000',
+      '0',
+      '0',
+      '0',
+      '1',
+      '1.856',
+      '1',
+      '1',
+      '1'
+    )
+    expect(outOfRangeApr.feeAPR.toString()).toBe('0')
+  })
+
+  test('RewarderModule.fetchPosFeeAmount([]) returns early without calling devInspect', async () => {
+    const sdk = initMainnetSDK()
+    const devInspectSpy = jest.spyOn(sdk.fullClient, 'devInspectTransactionBlock')
+    expect(await sdk.Rewarder.fetchPosFeeAmount([])).toEqual([])
+    expect(devInspectSpy).not.toHaveBeenCalled()
+    devInspectSpy.mockRestore()
   })
 
   test('getOwnerCoinAssetsForTypes deduplicates short and padded coin types and Almm.buildPosition handles bin_count=0', async () => {

@@ -90,7 +90,8 @@
     "@types/bn.js": "^5.1.1",
     "bn.js": "^5.2.1",
     "decimal.js": "^10.4.1",
-    "js-base64": "^3.7.4"
+    "js-base64": "^3.7.4",
+    "tslib": "^2.6.2"
   },
   "lint-staged": {
     "src/**.{ts,js}": "eslint --fix",

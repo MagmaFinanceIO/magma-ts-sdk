@@ -334,6 +334,9 @@ export class RewarderModule implements IModule {
    * @returns
    */
   async fetchPosFeeAmount(params: FetchPosFeeParams[]): Promise<CollectFeesQuote[]> {
+    if (params.length === 0) {
+      return []
+    }
     const { clmm_pool, integrate, simulationAccount } = this.sdk.sdkOptions
     const tx = new Transaction()
 
@@ -366,9 +369,6 @@ export class RewarderModule implements IModule {
     const valueData: any = simulateRes.events?.filter((item: any) => {
       return extractStructTagFromType(item.type).name === `FetchPositionFeesEvent`
     })
-    if (params.length === 0) {
-      return []
-    }
     if (valueData.length === 0) {
       throw new ClmmpoolsError('fetch position fees simulation did not emit FetchPositionFeesEvent', ConfigErrorCode.InvalidConfig)
     }

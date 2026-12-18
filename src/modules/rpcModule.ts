@@ -128,8 +128,8 @@ function decodeDynamicFieldNameValue(name: any): any {
     return name
   }
   const rawType = typeof name.type === 'string' ? name.type : ''
-  const normalizedType = rawType.includes('::') ? normalizeStructTag(rawType) : rawType
   try {
+    const normalizedType = rawType.includes('::') ? normalizeStructTag(rawType) : rawType
     if (bcsBytes.length === 32 && (normalizedType === 'address' || normalizedType === CANONICAL_OBJECT_ID_TYPE)) {
       return { ...name, value: `0x${toHex(bcsBytes)}` }
     }
@@ -180,19 +180,23 @@ function isRedundantPredicateForStructType(predicate: any, structType: string): 
   if (keys.length !== 1) {
     return false
   }
-  const tag = parseStructTag(structType)
-  if (typeof predicate.StructType === 'string') {
-    return normalizeStructTag(predicate.StructType) === normalizeStructTag(structType)
-  }
-  if (typeof predicate.Package === 'string') {
-    return normalizeSuiAddress(predicate.Package) === normalizeSuiAddress(tag.address)
-  }
-  if (predicate.MoveModule && typeof predicate.MoveModule === 'object') {
-    return (
-      typeof predicate.MoveModule.package === 'string' &&
-      normalizeSuiAddress(predicate.MoveModule.package) === normalizeSuiAddress(tag.address) &&
-      predicate.MoveModule.module === tag.module
-    )
+  try {
+    const tag = parseStructTag(structType)
+    if (typeof predicate.StructType === 'string') {
+      return normalizeStructTag(predicate.StructType) === normalizeStructTag(structType)
+    }
+    if (typeof predicate.Package === 'string') {
+      return normalizeSuiAddress(predicate.Package) === normalizeSuiAddress(tag.address)
+    }
+    if (predicate.MoveModule && typeof predicate.MoveModule === 'object') {
+      return (
+        typeof predicate.MoveModule.package === 'string' &&
+        normalizeSuiAddress(predicate.MoveModule.package) === normalizeSuiAddress(tag.address) &&
+        predicate.MoveModule.module === tag.module
+      )
+    }
+  } catch {
+    return false
   }
   return false
 }
@@ -422,7 +426,7 @@ export class RpcModule {
     if (!Number.isFinite(computationCost) || !Number.isFinite(storageCost) || !Number.isFinite(storageRebate)) {
       throw new MagmaRpcError('SIMULATION_FAILED', 'transaction simulation returned malformed gas usage')
     }
-    return Math.max(0, computationCost + storageCost - storageRebate)
+    return Math.max(computationCost, computationCost + storageCost - storageRebate)
   }
 
   async sendTransaction(keypair: Ed25519Keypair | Secp256k1Keypair, tx: Transaction): Promise<LegacyTransactionResult> {

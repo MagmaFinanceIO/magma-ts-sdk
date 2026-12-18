@@ -1,4 +1,4 @@
-import BaseDecimal from 'decimal.js'
+import { Decimal as BaseDecimal } from 'decimal.js'
 
 const Decimal = BaseDecimal.clone({
   precision: 64,
