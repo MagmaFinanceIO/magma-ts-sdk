@@ -467,27 +467,32 @@ export class PositionModule implements IModule {
     const max_amount_a = BigInt(params.max_amount_a)
     const max_amount_b = BigInt(params.max_amount_b)
 
-    let primaryCoinAInputs: BuildCoinResult
-    let primaryCoinBInputs: BuildCoinResult
     let cachedCoinAssets: CoinAsset[] | null = null
-    if (inputCoinA == null || inputCoinB == null) {
-      cachedCoinAssets = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, [params.coinTypeA, params.coinTypeB])
-      primaryCoinAInputs = TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets, max_amount_a, params.coinTypeA, false, true)
-      primaryCoinBInputs = TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets, max_amount_b, params.coinTypeB, false, true)
-    } else {
-      primaryCoinAInputs = {
-        targetCoin: inputCoinA,
-        remainCoins: [],
-        isMintZeroCoin: false,
-        tragetCoinAmount: '0',
-      }
-      primaryCoinBInputs = {
-        targetCoin: inputCoinB,
-        remainCoins: [],
-        isMintZeroCoin: false,
-        tragetCoinAmount: '0',
-      }
+    const neededTypes: string[] = []
+    if (inputCoinA == null) neededTypes.push(params.coinTypeA)
+    if (inputCoinB == null) neededTypes.push(params.coinTypeB)
+    if (neededTypes.length > 0) {
+      cachedCoinAssets = await this._sdk.getOwnerCoinAssetsForTypes(this._sdk.senderAddress, neededTypes)
     }
+
+    const primaryCoinAInputs: BuildCoinResult =
+      inputCoinA != null
+        ? {
+            targetCoin: inputCoinA,
+            remainCoins: [],
+            isMintZeroCoin: false,
+            tragetCoinAmount: '0',
+          }
+        : TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets ?? [], max_amount_a, params.coinTypeA, false, true)
+    const primaryCoinBInputs: BuildCoinResult =
+      inputCoinB != null
+        ? {
+            targetCoin: inputCoinB,
+            remainCoins: [],
+            isMintZeroCoin: false,
+            tragetCoinAmount: '0',
+          }
+        : TransactionUtil.buildCoinForAmount(tx, cachedCoinAssets ?? [], max_amount_b, params.coinTypeB, false, true)
 
     if (needOpenPosition) {
       tx.moveCall({
@@ -657,14 +662,10 @@ export class PositionModule implements IModule {
       throw new ClmmpoolsError('this config sdk senderAddress is not set right', UtilsErrorCode.InvalidSendAddress)
     }
 
-    const allCoinAsset = await this._sdk.getOwnerCoinAssets(this._sdk.senderAddress, null, true)
     tx = tx || new Transaction()
 
-    const primaryCoinAInput = TransactionUtil.buildCoinForAmount(tx, allCoinAsset, BigInt(0), params.coinTypeA, false)
-    const primaryCoinBInput = TransactionUtil.buildCoinForAmount(tx, allCoinAsset, BigInt(0), params.coinTypeB, false)
-
-    const coinA = inputCoinA ?? primaryCoinAInput.targetCoin
-    const coinB = inputCoinB ?? primaryCoinBInput.targetCoin
+    const coinA = inputCoinA ?? TransactionUtil.buildCoinForAmount(tx, [], BigInt(0), params.coinTypeA, false).targetCoin
+    const coinB = inputCoinB ?? TransactionUtil.buildCoinForAmount(tx, [], BigInt(0), params.coinTypeB, false).targetCoin
 
     this.createCollectFeePaylod(params, tx, coinA, coinB)
     return tx

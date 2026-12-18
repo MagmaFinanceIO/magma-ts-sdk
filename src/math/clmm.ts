@@ -240,7 +240,7 @@ export function computeSwapStep(
   feeRate: BN,
   byAmountIn: boolean
 ): SwapStepResult {
-  if (liquidity === ZERO) {
+  if (liquidity.isZero()) {
     return {
       amountIn: ZERO,
       amountOut: ZERO,
@@ -419,7 +419,7 @@ export class ClmmPoolUtil {
   static updateFeeRate(clmm: ClmmpoolData, feeAmount: BN, refRate: number, protocolFeeRate: number, iscoinA: boolean) {
     const protocolFee = MathUtil.checkMulDivCeil(feeAmount, new BN(protocolFeeRate), FEE_RATE_DENOMINATOR, 64)
     const refFee = refRate === 0 ? ZERO : MathUtil.checkMulDivFloor(feeAmount, new BN(refRate), FEE_RATE_DENOMINATOR, 64)
-    const poolFee = feeAmount.mul(protocolFee).mul(refFee)
+    const poolFee = feeAmount.sub(protocolFee).sub(refFee)
     if (iscoinA) {
       clmm.feeProtocolCoinA = clmm.feeProtocolCoinA.add(protocolFee)
     } else {

@@ -52,7 +52,10 @@ export function autoFillYByWeight(
         totalWeightX = totalWeightX.add(weighPerPrice)
       }
     })
-    const kx = totalWeightX.isZero() ? new Decimal(1) : new Decimal(amountX.toString()).div(totalWeightX)
+    if (totalWeightX.isZero()) {
+      return new BN(0)
+    }
+    const kx = new Decimal(amountX.toString()).div(totalWeightX)
     const amountY = kx.mul(totalWeightY)
     return new BN(amountY.floor().toFixed(0))
   }
@@ -68,7 +71,10 @@ export function autoFillYByWeight(
       totalWeightX = totalWeightX.add(weighPerPrice)
     }
   })
-  const kx = totalWeightX.isZero() ? new Decimal(1) : new Decimal(amountX.toString()).div(totalWeightX)
+  if (totalWeightX.isZero()) {
+    return new BN(0)
+  }
+  const kx = new Decimal(amountX.toString()).div(totalWeightX)
   const amountY = kx.mul(totalWeightY)
   return new BN(amountY.floor().toFixed(0))
 }
@@ -117,7 +123,10 @@ export function autoFillXByWeight(
         totalWeightX = totalWeightX.add(weighPerPrice)
       }
     })
-    const ky = totalWeightY.isZero() ? new Decimal(1) : new Decimal(amountY.toString()).div(totalWeightY)
+    if (totalWeightY.isZero()) {
+      return new BN(0)
+    }
+    const ky = new Decimal(amountY.toString()).div(totalWeightY)
     const amountX = ky.mul(totalWeightX)
     return new BN(amountX.floor().toFixed(0))
   }
@@ -132,7 +141,10 @@ export function autoFillXByWeight(
       totalWeightX = totalWeightX.add(weighPerPrice)
     }
   })
-  const ky = totalWeightY.isZero() ? new Decimal(1) : new Decimal(amountY.toString()).div(totalWeightY)
+  if (totalWeightY.isZero()) {
+    return new BN(0)
+  }
+  const ky = new Decimal(amountY.toString()).div(totalWeightY)
   const amountX = ky.mul(totalWeightX)
   return new BN(amountX.floor().toFixed(0))
 }
@@ -254,6 +266,9 @@ export function toAmountBothSide(
   amountX: BN
   amountY: BN
 }[] {
+  if (distributions.length === 0) {
+    return []
+  }
   // only bid side
   if (activeId > distributions[distributions.length - 1].binId || amountX.isZero()) {
     const amounts = toAmountBidSide(activeId, amountY, distributions)
@@ -313,9 +328,16 @@ export function toAmountBothSide(
         totalWeightX = totalWeightX.add(weighPerPrice)
       }
     })
-    const kx = new Decimal(amountX.toString()).div(totalWeightX)
-    const ky = new Decimal(amountY.toString()).div(totalWeightY)
-    const k = kx.lessThan(ky) ? kx : ky
+    if (totalWeightX.isZero() && totalWeightY.isZero()) {
+      return distributions.map((bin) => ({
+        binId: bin.binId,
+        amountX: new BN(0),
+        amountY: new BN(0),
+      }))
+    }
+    const kx = totalWeightX.isZero() ? null : new Decimal(amountX.toString()).div(totalWeightX)
+    const ky = totalWeightY.isZero() ? null : new Decimal(amountY.toString()).div(totalWeightY)
+    const k = kx && ky ? (kx.lessThan(ky) ? kx : ky) : kx ?? ky!
     return distributions.map((bin) => {
       if (bin.binId < activeId) {
         const amount = k.mul(new Decimal(bin.weight))
@@ -357,9 +379,16 @@ export function toAmountBothSide(
     }
   })
 
-  const kx = new Decimal(amountX.toString()).div(totalWeightX)
-  const ky = new Decimal(amountY.toString()).div(totalWeightY)
-  const k = kx.lessThan(ky) ? kx : ky
+  if (totalWeightX.isZero() && totalWeightY.isZero()) {
+    return distributions.map((bin) => ({
+      binId: bin.binId,
+      amountX: new BN(0),
+      amountY: new BN(0),
+    }))
+  }
+  const kx = totalWeightX.isZero() ? null : new Decimal(amountX.toString()).div(totalWeightX)
+  const ky = totalWeightY.isZero() ? null : new Decimal(amountY.toString()).div(totalWeightY)
+  const k = kx && ky ? (kx.lessThan(ky) ? kx : ky) : kx ?? ky!
 
   return distributions.map((bin) => {
     if (bin.binId < activeId) {

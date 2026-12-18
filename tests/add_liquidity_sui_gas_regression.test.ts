@@ -88,7 +88,7 @@ describe('SUI Coin A gas adjustment regression', () => {
 
     expect(result).not.toBe(originalTx)
     expect(rebuild).toHaveBeenCalledTimes(1)
-    expect((rebuild.mock.calls[0][3] as AddLiquidityFixTokenParams).amount_a).toBe(6_500)
+    expect((rebuild.mock.calls[0][3] as AddLiquidityFixTokenParams).amount_a).toBe('6500')
   })
 
   test('the protection builder returns the replacement transaction', async () => {
@@ -107,6 +107,6 @@ describe('SUI Coin A gas adjustment regression', () => {
 
     expect(result).not.toBe(originalTx)
     expect(rebuild).toHaveBeenCalledTimes(1)
-    expect((rebuild.mock.calls[0][3] as AddLiquidityFixTokenParams).amount_a).toBe(6_500)
+    expect((rebuild.mock.calls[0][3] as AddLiquidityFixTokenParams).amount_a).toBe('6500')
   })
 })

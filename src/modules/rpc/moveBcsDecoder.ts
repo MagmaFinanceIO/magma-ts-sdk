@@ -124,6 +124,7 @@ export class MoveBcsEventDecoder {
     }
     const typeName = descriptor.typeName ?? `${descriptor.module}::${descriptor.name}`
     const cacheKey = `${typeName}<${typeArguments.map((item) => item.name).join(',')}>`
+    const schemaName = typeArguments.length > 0 ? cacheKey : typeName
     let pending = this.schemaCache.get(cacheKey)
     if (!pending) {
       pending = (async () => {
@@ -143,9 +144,9 @@ export class MoveBcsEventDecoder {
               }
               fields[field.name] = await this.buildSignature(field.type, typeArguments, depth + 1)
             }
-            variants[variant.name] = bcs.struct(`${typeName}::${variant.name}`, fields)
+            variants[variant.name] = bcs.struct(`${schemaName}::${variant.name}`, fields)
           }
-          return bcs.enum(typeName, variants)
+          return bcs.enum(schemaName, variants)
         }
 
         const fields: Record<string, BcsType<any>> = {}
@@ -155,7 +156,7 @@ export class MoveBcsEventDecoder {
           }
           fields[field.name] = await this.buildSignature(field.type, typeArguments, depth + 1)
         }
-        return bcs.struct(typeName, fields)
+        return bcs.struct(schemaName, fields)
       })()
       this.schemaCache.set(cacheKey, pending)
     }
