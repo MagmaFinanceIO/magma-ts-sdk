@@ -735,4 +735,22 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
     const res = swapper.computeSwap()
     expect(res.amountOutArray[1].gte(new BN(0))).toBe(true)
   })
+
+  test('BinMath and almmPrice coerce numeric strings while rejecting empty or non-numeric values', () => {
+    const numPrice = BinMath.getPriceOfBinByBinId(100, 400, 9, 6)
+    const strPrice = BinMath.getPriceOfBinByBinId('100' as any, '400' as any, 9, 6)
+    expect(strPrice.toString()).toBe(numPrice.toString())
+
+    const numNegPrice = BinMath.getPriceOfBinByBinId(-100, 400, 9, 6)
+    const strNegPrice = BinMath.getPriceOfBinByBinId('-100' as any, ' 400 ' as any, 9, 6)
+    expect(strNegPrice.toString()).toBe(numNegPrice.toString())
+
+    expect(BinMath.getBinIdFromPrice(numPrice.toString(), '400' as any, 9, 6)).toBe(
+      BinMath.getBinIdFromPrice(numPrice.toString(), 400, 9, 6)
+    )
+
+    for (const bad of ['', '   ', '400.5', '-1', '70000', 'abc', null, undefined, false, true, [], {}]) {
+      expect(() => BinMath.getPriceOfBinByBinId(0, bad as any, 9, 6)).toThrow('ErrInvalidBinStep')
+    }
+  })
 })
