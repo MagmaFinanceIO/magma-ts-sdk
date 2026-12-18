@@ -955,9 +955,10 @@ export class LockModule implements IModule {
     let tx = new Transaction()
     let hasFeeRewardRequest = false
     fee_tokens.forEach((tokens, lock_id) => {
-      if (tokens.length !== 0) {
+      const normalized = Array.from(new Set(tokens.filter(Boolean)))
+      if (normalized.length !== 0) {
         hasFeeRewardRequest = true
-        tx = this._getFeeRewards(lock_id, tokens, tx)
+        tx = this._getFeeRewards(lock_id, normalized, tx)
       }
     })
 
@@ -1110,9 +1111,10 @@ export class LockModule implements IModule {
     let tx = new Transaction()
     let hasIncentiveRewardRequest = false
     lock_incentive_tokens.forEach((tokens, lock_id) => {
-      if (tokens.length !== 0) {
+      const normalized = Array.from(new Set(tokens.filter(Boolean)))
+      if (normalized.length !== 0) {
         hasIncentiveRewardRequest = true
-        tx = this._getIncentiveRewards(lock_id, tokens, tx)
+        tx = this._getIncentiveRewards(lock_id, normalized, tx)
       }
     })
 
@@ -1125,16 +1127,17 @@ export class LockModule implements IModule {
 
   _getIncentiveRewards(lock_id: string, incentive_tokens: string[], tx?: Transaction): Transaction {
     tx = tx || new Transaction()
-    if (incentive_tokens.length === 0) {
+    const normalized = Array.from(new Set(incentive_tokens.filter(Boolean)))
+    if (normalized.length === 0) {
       return tx
     }
 
     let i = 0
-    for (; i + 3 < incentive_tokens.length; i += 3) {
-      this._getIncentiveRewardsInner(lock_id, incentive_tokens.slice(i, i + 3), tx)
+    for (; i + 3 < normalized.length; i += 3) {
+      this._getIncentiveRewardsInner(lock_id, normalized.slice(i, i + 3), tx)
     }
-    if (i < incentive_tokens.length) {
-      return this._getIncentiveRewardsInner(lock_id, incentive_tokens.slice(i), tx)
+    if (i < normalized.length) {
+      return this._getIncentiveRewardsInner(lock_id, normalized.slice(i), tx)
     }
     return tx
   }
@@ -1217,15 +1220,16 @@ export class LockModule implements IModule {
   // coin => pool => amount
   async getPoolIncentiveRewards(lock_id: string, incentive_tokens: string[]) {
     const poolBribeRewardTokens = new Map<string, Map<string, string>>()
-    if (incentive_tokens.length === 0) {
+    const normalized = Array.from(new Set(incentive_tokens.filter(Boolean)))
+    if (normalized.length === 0) {
       return poolBribeRewardTokens
     }
     let i = 0
-    for (; i + 3 < incentive_tokens.length; i += 3) {
-      await this._getPoolIncentiveRewards(lock_id, incentive_tokens.slice(i, i + 3), poolBribeRewardTokens)
+    for (; i + 3 < normalized.length; i += 3) {
+      await this._getPoolIncentiveRewards(lock_id, normalized.slice(i, i + 3), poolBribeRewardTokens)
     }
-    if (i < incentive_tokens.length) {
-      await this._getPoolIncentiveRewards(lock_id, incentive_tokens.slice(i), poolBribeRewardTokens)
+    if (i < normalized.length) {
+      await this._getPoolIncentiveRewards(lock_id, normalized.slice(i), poolBribeRewardTokens)
     }
 
     return poolBribeRewardTokens

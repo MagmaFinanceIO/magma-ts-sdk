@@ -24,7 +24,14 @@ function unsignedInteger(value: unknown, bits: number): bigint {
 }
 
 export function serializeDynamicFieldName(name: LegacyDynamicFieldName): Uint8Array {
-  const normalizedType = typeof name.type === 'string' && name.type.includes('::') ? normalizeStructTag(name.type) : name.type
+  let normalizedType = name.type
+  if (typeof name.type === 'string' && name.type.includes('::')) {
+    try {
+      normalizedType = normalizeStructTag(name.type)
+    } catch (cause) {
+      throw new MagmaRpcError('INVALID_ARGUMENT', `unsupported dynamic field name type: ${name.type}`, { cause })
+    }
+  }
   switch (normalizedType) {
     case 'address':
       return bcs.Address.serialize(validateSuiAddress(name.value as string, 'dynamic field address')).toBytes()

@@ -11,21 +11,29 @@ import type { EndpointPolicy } from './types'
 
 const MAX_PAGE_SIZE = 1_000
 
-function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host.startsWith('127.')
-}
-
-function isPrivateOrLocalHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (isLoopbackHostname(host)) return true
-  if (host.includes(':') && (/^f[cd][0-9a-f]{0,2}:/.test(host) || host.startsWith('fe80:'))) return true
-
+function parseIpv4Octets(host: string): number[] | null {
   const parts = host.split('.').map(Number)
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return false
+    return null
   }
+  return parts
+}
 
+function extractMappedIpv4Octets(host: string): number[] | null {
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host)
+  if (dotted) {
+    return parseIpv4Octets(dotted[1])
+  }
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host)
+  if (hex) {
+    const hi = parseInt(hex[1], 16)
+    const lo = parseInt(hex[2], 16)
+    return [(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff]
+  }
+  return null
+}
+
+function isPrivateIpv4Octets(parts: number[]): boolean {
   return (
     parts[0] === 10 ||
     parts[0] === 127 ||
@@ -34,6 +42,34 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     (parts[0] === 192 && parts[1] === 168) ||
     parts[0] === 0
   )
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host.startsWith('127.')) {
+    return true
+  }
+  const mapped = extractMappedIpv4Octets(host)
+  return mapped !== null && mapped[0] === 127
+}
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (isLoopbackHostname(host)) return true
+  if (host === '::') return true
+  if (host.includes(':') && (/^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host))) return true
+
+  const mapped = extractMappedIpv4Octets(host)
+  if (mapped !== null) {
+    return isPrivateIpv4Octets(mapped)
+  }
+
+  const parts = parseIpv4Octets(host)
+  if (parts === null) {
+    return false
+  }
+
+  return isPrivateIpv4Octets(parts)
 }
 
 export function validateEndpoint(endpoint: string, policy: EndpointPolicy = {}): string {

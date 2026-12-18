@@ -234,57 +234,34 @@ export class TransactionUtil {
     const { newTx } = newResult
 
     if (newTx != null) {
-      let primaryCoinAInputs: BuildCoinResult
-      let primaryCoinBInputs: BuildCoinResult
-
-      if (isAdjustCoinA) {
-        params.amount_a = fixAmount.toString()
-        primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          !params.fix_amount_a,
-          fixAmount.toString(),
-          params.slippage,
-          params.coinTypeA,
-          allCoins,
-          false,
-          true
-        )
-        primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          params.fix_amount_a,
-          params.amount_b,
-          params.slippage,
-          params.coinTypeB,
-          allCoins,
-          false,
-          true
-        )
-      } else {
-        params.amount_b = fixAmount.toString()
-        primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          !params.fix_amount_a,
-          params.amount_a,
-          params.slippage,
-          params.coinTypeA,
-          allCoins,
-          false,
-          true
-        )
-        primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          params.fix_amount_a,
-          fixAmount.toString(),
-          params.slippage,
-          params.coinTypeB,
-          allCoins,
-          false,
-          true
-        )
+      let nextParams: AddLiquidityFixTokenParams = {
+        ...params,
+        ...(isAdjustCoinA ? { amount_a: fixAmount.toString() } : { amount_b: fixAmount.toString() }),
       }
-      params = TransactionUtil.fixAddLiquidityFixTokenParams(params, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
 
-      tx = TransactionUtil.buildAddLiquidityFixTokenArgs(newTx, sdk, allCoins, params, primaryCoinAInputs, primaryCoinBInputs)
+      const primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
+        newTx,
+        !nextParams.fix_amount_a,
+        nextParams.amount_a,
+        nextParams.slippage,
+        nextParams.coinTypeA,
+        allCoins,
+        false,
+        true
+      )
+      const primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
+        newTx,
+        nextParams.fix_amount_a,
+        nextParams.amount_b,
+        nextParams.slippage,
+        nextParams.coinTypeB,
+        allCoins,
+        false,
+        true
+      )
+
+      tx = TransactionUtil.buildAddLiquidityFixTokenArgs(newTx, sdk, allCoins, nextParams, primaryCoinAInputs, primaryCoinBInputs)
       return tx
     }
     return tx
@@ -387,57 +364,41 @@ export class TransactionUtil {
     const { newTx } = newResult
 
     if (newTx != null) {
-      let primaryCoinAInputs: BuildCoinResult
-      let primaryCoinBInputs: BuildCoinResult
-
-      if (isAdjustCoinA) {
-        params.amount_a = fixAmount.toString()
-        primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          !params.fix_amount_a,
-          fixAmount.toString(),
-          params.slippage,
-          params.coinTypeA,
-          allCoins,
-          false,
-          true
-        )
-        primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          params.fix_amount_a,
-          params.amount_b,
-          params.slippage,
-          params.coinTypeB,
-          allCoins,
-          false,
-          true
-        )
-      } else {
-        params.amount_b = fixAmount.toString()
-        primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          !params.fix_amount_a,
-          params.amount_a,
-          params.slippage,
-          params.coinTypeA,
-          allCoins,
-          false,
-          true
-        )
-        primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
-          newTx,
-          params.fix_amount_a,
-          fixAmount.toString(),
-          params.slippage,
-          params.coinTypeB,
-          allCoins,
-          false,
-          true
-        )
+      let nextParams: AddLiquidityFixTokenParams = {
+        ...params,
+        ...(isAdjustCoinA ? { amount_a: fixAmount.toString() } : { amount_b: fixAmount.toString() }),
       }
-      params = TransactionUtil.fixAddLiquidityFixTokenParams(params, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
+      nextParams = TransactionUtil.fixAddLiquidityFixTokenParams(nextParams, gasEstimateArg.slippage, gasEstimateArg.curSqrtPrice)
 
-      tx = TransactionUtil.buildAddLiquidityWithProtectionFixTokenArgs(newTx, sdk, allCoins, params, primaryCoinAInputs, primaryCoinBInputs)
+      const primaryCoinAInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
+        newTx,
+        !nextParams.fix_amount_a,
+        nextParams.amount_a,
+        nextParams.slippage,
+        nextParams.coinTypeA,
+        allCoins,
+        false,
+        true
+      )
+      const primaryCoinBInputs = TransactionUtil.buildAddLiquidityFixTokenCoinInput(
+        newTx,
+        nextParams.fix_amount_a,
+        nextParams.amount_b,
+        nextParams.slippage,
+        nextParams.coinTypeB,
+        allCoins,
+        false,
+        true
+      )
+
+      tx = TransactionUtil.buildAddLiquidityWithProtectionFixTokenArgs(
+        newTx,
+        sdk,
+        allCoins,
+        nextParams,
+        primaryCoinAInputs,
+        primaryCoinBInputs
+      )
       return tx
     }
     return tx
@@ -550,10 +511,11 @@ export class TransactionUtil {
       curSqrtPrice
     )
 
-    params.amount_a = params.fix_amount_a ? params.amount_a : liquidityInput.tokenMaxA.toString()
-    params.amount_b = params.fix_amount_a ? liquidityInput.tokenMaxB.toString() : params.amount_b
-
-    return params
+    return {
+      ...params,
+      amount_a: params.fix_amount_a ? params.amount_a : liquidityInput.tokenMaxA.toString(),
+      amount_b: params.fix_amount_a ? liquidityInput.tokenMaxB.toString() : params.amount_b,
+    }
   }
 
   private static buildAddLiquidityFixTokenArgs(
@@ -758,30 +720,29 @@ export class TransactionUtil {
 
     if (newTx !== undefined) {
       newTx.setSender(sdk.senderAddress)
-      if (params.by_amount_in) {
-        params.amount = fixAmount.toString()
-      } else {
-        params.amount_limit = fixAmount.toString()
+      let nextParams: SwapParams = {
+        ...params,
+        ...(params.by_amount_in ? { amount: fixAmount.toString() } : { amount_limit: fixAmount.toString() }),
       }
-      params = await TransactionUtil.fixSwapParams(sdk, params, gasEstimateArg)
+      nextParams = await TransactionUtil.fixSwapParams(sdk, nextParams, gasEstimateArg)
 
       const primaryCoinInputA = TransactionUtil.buildCoinForAmount(
         newTx,
         allCoinAsset,
-        params.a2b ? BigInt(params.by_amount_in ? params.amount : params.amount_limit) : BigInt(0),
-        params.coinTypeA,
+        nextParams.a2b ? BigInt(nextParams.by_amount_in ? nextParams.amount : nextParams.amount_limit) : BigInt(0),
+        nextParams.coinTypeA,
         false
       )
 
       const primaryCoinInputB = TransactionUtil.buildCoinForAmount(
         newTx,
         allCoinAsset,
-        params.a2b ? BigInt(0) : BigInt(params.by_amount_in ? params.amount : params.amount_limit),
-        params.coinTypeB,
+        nextParams.a2b ? BigInt(0) : BigInt(nextParams.by_amount_in ? nextParams.amount : nextParams.amount_limit),
+        nextParams.coinTypeB,
         false
       )
 
-      tx = TransactionUtil.buildSwapTransactionArgs(newTx, params, sdk.sdkOptions, primaryCoinInputA, primaryCoinInputB)
+      tx = TransactionUtil.buildSwapTransactionArgs(newTx, nextParams, sdk.sdkOptions, primaryCoinInputA, primaryCoinInputB)
     }
 
     return tx
@@ -1303,18 +1264,17 @@ export class TransactionUtil {
 
     if (newTx !== undefined) {
       newTx.setSender(sdk.senderAddress)
-      if (params.by_amount_in) {
-        params.amount = fixAmount.toString()
-      } else {
-        params.amount_limit = fixAmount.toString()
+      let nextParams: SwapParams = {
+        ...params,
+        ...(params.by_amount_in ? { amount: fixAmount.toString() } : { amount_limit: fixAmount.toString() }),
       }
-      params = await TransactionUtil.fixSwapParams(sdk, params, gasEstimateArg)
+      nextParams = await TransactionUtil.fixSwapParams(sdk, nextParams, gasEstimateArg)
 
       const primaryCoinInputA = TransactionUtil.buildCoinForAmount(
         newTx,
         allCoinAsset,
-        params.a2b ? BigInt(params.by_amount_in ? params.amount : params.amount_limit) : BigInt(0),
-        params.coinTypeA,
+        nextParams.a2b ? BigInt(nextParams.by_amount_in ? nextParams.amount : nextParams.amount_limit) : BigInt(0),
+        nextParams.coinTypeA,
         false,
         true
       )
@@ -1322,8 +1282,8 @@ export class TransactionUtil {
       const primaryCoinInputB = TransactionUtil.buildCoinForAmount(
         newTx,
         allCoinAsset,
-        params.a2b ? BigInt(0) : BigInt(params.by_amount_in ? params.amount : params.amount_limit),
-        params.coinTypeB,
+        nextParams.a2b ? BigInt(0) : BigInt(nextParams.by_amount_in ? nextParams.amount : nextParams.amount_limit),
+        nextParams.coinTypeB,
         false,
         true
       )
@@ -1331,7 +1291,7 @@ export class TransactionUtil {
       const res = TransactionUtil.buildSwapTransactionWithoutTransferCoinArgs(
         sdk,
         newTx,
-        params,
+        nextParams,
         sdk.sdkOptions,
         primaryCoinInputA,
         primaryCoinInputB
@@ -1473,13 +1433,14 @@ export class TransactionUtil {
     }
   ): Promise<SwapParams> {
     const { currentPool } = gasEstimateArg
-    if (params.by_amount_in) {
+    const nextParams: SwapParams = { ...params }
+    if (nextParams.by_amount_in) {
       const res: any = await sdk.Swap.preswap({
         decimalsA: gasEstimateArg.decimalsA,
         decimalsB: gasEstimateArg.decimalsB,
-        a2b: params.a2b,
+        a2b: nextParams.a2b,
         byAmountIn: true,
-        amount: params.amount,
+        amount: nextParams.amount,
         pool: currentPool,
         currentSqrtPrice: currentPool.current_sqrt_price,
         coinTypeA: currentPool.coinTypeA,
@@ -1489,13 +1450,13 @@ export class TransactionUtil {
         throw new ClmmpoolsError('fixSwapParams: preswap returned no quote', UtilsErrorCode.InvalidTransactionBuilder)
       }
       const amountLimit = adjustForSlippage(new BN(res.estimatedAmountOut.toString()), gasEstimateArg.slippage, false)
-      params.amount_limit = amountLimit.toString()
+      nextParams.amount_limit = amountLimit.toString()
     } else {
-      const effectiveIn = adjustForSlippage(new BN(params.amount_limit.toString()), gasEstimateArg.slippage, false)
+      const effectiveIn = adjustForSlippage(new BN(nextParams.amount_limit.toString()), gasEstimateArg.slippage, false)
       const res: any = await sdk.Swap.preswap({
         decimalsA: gasEstimateArg.decimalsA,
         decimalsB: gasEstimateArg.decimalsB,
-        a2b: params.a2b,
+        a2b: nextParams.a2b,
         byAmountIn: true,
         amount: effectiveIn.toString(),
         pool: currentPool,
@@ -1506,10 +1467,10 @@ export class TransactionUtil {
       if (!res || res.estimatedAmountOut == null) {
         throw new ClmmpoolsError('fixSwapParams: preswap returned no quote', UtilsErrorCode.InvalidTransactionBuilder)
       }
-      params.amount = res.estimatedAmountOut.toString()
+      nextParams.amount = res.estimatedAmountOut.toString()
     }
 
-    return params
+    return nextParams
   }
 
   public static async syncBuildCoinInputForAmount(
@@ -1776,8 +1737,14 @@ export class TransactionUtil {
     const outputAmountBN = validPaths.reduce((total, path) => total.add(path.amountOut), ZERO)
 
     const totalAmountLimit = byAmountIn
-      ? new Decimal(outputAmountBN.toString()).mul(new Decimal(1).minus(params.priceSlippagePoint)).toDecimalPlaces(0).toFixed(0)
-      : new Decimal(inputAmountBN.toString()).mul(new Decimal(1).plus(params.priceSlippagePoint)).toDecimalPlaces(0).toFixed(0)
+      ? new Decimal(outputAmountBN.toString())
+          .mul(new Decimal(1).minus(params.priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_DOWN)
+          .toFixed(0)
+      : new Decimal(inputAmountBN.toString())
+          .mul(new Decimal(1).plus(params.priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_UP)
+          .toFixed(0)
 
     const fromCoinType = params.paths[0].coinType[0]
     const toCoinType = params.paths[0].coinType[params.paths[0].coinType.length - 1]
@@ -1852,8 +1819,14 @@ export class TransactionUtil {
     const outputAmountBN = validPaths.reduce((total, path) => total.add(path.amountOut), ZERO)
 
     const totalAmountLimit = byAmountIn
-      ? new Decimal(outputAmountBN.toString()).mul(new Decimal(1).minus(params.priceSlippagePoint)).toDecimalPlaces(0).toFixed(0)
-      : new Decimal(inputAmountBN.toString()).mul(new Decimal(1).plus(params.priceSlippagePoint)).toDecimalPlaces(0).toFixed(0)
+      ? new Decimal(outputAmountBN.toString())
+          .mul(new Decimal(1).minus(params.priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_DOWN)
+          .toFixed(0)
+      : new Decimal(inputAmountBN.toString())
+          .mul(new Decimal(1).plus(params.priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_UP)
+          .toFixed(0)
 
     const fromCoinType = params.paths[0].coinType[0]
     const toCoinType = params.paths[0].coinType[params.paths[0].coinType.length - 1]
@@ -2069,7 +2042,10 @@ export class TransactionUtil {
       toCoin = buildRouterBasePathReturnCoinRes.toCoin
       tx = buildRouterBasePathReturnCoinRes.tx
     } else {
-      const amountLimit = Math.round(param.outputAmount * (1 - priceSplitPoint))
+      const amountLimit = new Decimal(param.outputAmount.toString())
+        .mul(new Decimal(1).minus(priceSplitPoint))
+        .toDecimalPlaces(0, Decimal.ROUND_DOWN)
+        .toFixed(0)
 
       fromCoin = fromCoinBuildRes.targetCoin as TransactionObjectArgument
       if (toCoinBuildRes.isMintZeroCoin || toCoinBuildRes.originalSplitedCoin !== undefined) {
@@ -2160,8 +2136,14 @@ export class TransactionUtil {
     let tx = new Transaction()
 
     const amountLimit = param.byAmountIn
-      ? Math.round(param.outputAmount * (1 - priceSlippagePoint))
-      : Math.round(param.inputAmount * (1 + priceSlippagePoint))
+      ? new Decimal(param.outputAmount.toString())
+          .mul(new Decimal(1).minus(priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_DOWN)
+          .toFixed(0)
+      : new Decimal(param.inputAmount.toString())
+          .mul(new Decimal(1).plus(priceSlippagePoint))
+          .toDecimalPlaces(0, Decimal.ROUND_UP)
+          .toFixed(0)
     const fromCoinBuildResult = TransactionUtil.buildCoinForAmount(
       tx,
       allCoinAsset,
