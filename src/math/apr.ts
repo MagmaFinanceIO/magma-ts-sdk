@@ -78,9 +78,9 @@ export function estPositionAPRWithDeltaMethod(
 
   const lowerSqrtPriceX64 = TickMath.tickIndexToSqrtPriceX64(lowerTickIndex)
   const upperSqrtPriceX64 = TickMath.tickIndexToSqrtPriceX64(upperTickIndex)
-  const lowerSqrtPriceD = MathUtil.toX64_Decimal(MathUtil.fromX64(lowerSqrtPriceX64)).round()
-  const upperSqrtPriceD = MathUtil.toX64_Decimal(MathUtil.fromX64(upperSqrtPriceX64)).round()
-  const currentSqrtPriceD = MathUtil.toX64_Decimal(MathUtil.fromX64(currentSqrtPriceX64)).round()
+  const lowerSqrtPriceD = MathUtil.fromX64(lowerSqrtPriceX64)
+  const upperSqrtPriceD = MathUtil.fromX64(upperSqrtPriceX64)
+  const currentSqrtPriceD = MathUtil.fromX64(currentSqrtPriceX64)
   let deltaLiquidity
   const liquidityAmount0 = amountA
     .mul(new Decimal(10 ** decimalsA))
@@ -105,16 +105,19 @@ export function estPositionAPRWithDeltaMethod(
     .mul(coinAPrice)
     .add(deltaY.div(new Decimal(10 ** decimalsB)).mul(coinBPrice))
   const poolValidTVL = calculatePoolValidTVL(poolAmountA, poolAmountB, decimalsA, decimalsB, coinAPrice, coinBPrice)
-  const posValidRate = posValidTVL.div(poolValidTVL)
+  const posValidRate = poolValidTVL.lte(0) ? new Decimal(0) : posValidTVL.div(poolValidTVL)
 
-  const feeAPR = deltaLiquidity.eq(new Decimal(0))
-    ? new Decimal(0)
-    : new Decimal(feeRate / 10000)
-        .mul(swapVolume)
-        .mul(new Decimal(deltaLiquidity.toString()).div(new Decimal(poolLiquidity.toString()).add(new Decimal(deltaLiquidity.toString()))))
-        .div(posValidTVL)
+  const feeAPR =
+    deltaLiquidity.lte(0) || posValidTVL.lte(0)
+      ? new Decimal(0)
+      : new Decimal(feeRate / 10000)
+          .mul(swapVolume)
+          .mul(
+            new Decimal(deltaLiquidity.toString()).div(new Decimal(poolLiquidity.toString()).add(new Decimal(deltaLiquidity.toString())))
+          )
+          .div(posValidTVL)
 
-  const aprCoe = posValidRate.eq(new Decimal(0)) ? new Decimal(0) : posValidRate.mul(new Decimal(36500 / 7)).div(posValidTVL)
+  const aprCoe = posValidRate.lte(0) || posValidTVL.lte(0) ? new Decimal(0) : posValidRate.mul(new Decimal(36500 / 7)).div(posValidTVL)
   const posRewarder0APR = poolRewarders0
     .div(new Decimal(10 ** decimalsRewarder0))
     .mul(rewarder0Price)

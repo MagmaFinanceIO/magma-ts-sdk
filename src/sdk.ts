@@ -1,6 +1,6 @@
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import type { CoinBalance, SuiJsonRpcClient } from '@mysten/sui/jsonRpc'
-import { isValidSuiAddress, normalizeSuiAddress } from '@mysten/sui/utils'
+import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils'
 import { PoolModule } from './modules/poolModule'
 import { PositionModule } from './modules/positionModule'
 import { RewarderModule } from './modules/rewarderModule'
@@ -418,7 +418,9 @@ export class MagmaClmmSDK {
    * Fetch coin assets for a specific set of coin types in parallel, avoiding full-wallet scans.
    */
   async getOwnerCoinAssetsForTypes(suiAddress: string, coinTypes: string[], forceRefresh = true): Promise<CoinAsset[]> {
-    const uniqueTypes = Array.from(new Set(coinTypes.filter((coinType) => Boolean(coinType))))
+    const uniqueTypes = Array.from(
+      new Set(coinTypes.filter((coinType) => Boolean(coinType)).map((coinType) => normalizeStructTag(coinType)))
+    )
     if (uniqueTypes.length === 0) {
       return []
     }

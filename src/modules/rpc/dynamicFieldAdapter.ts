@@ -1,8 +1,13 @@
 import { bcs } from '@mysten/sui/bcs'
-import { deriveDynamicFieldID } from '@mysten/sui/utils'
+import { deriveDynamicFieldID, normalizeStructTag } from '@mysten/sui/utils'
 import { MagmaRpcError } from './errors'
 import type { LegacyDynamicFieldName } from './types'
 import { validateSuiAddress, validateSuiObjectId } from './validation'
+
+const CANONICAL_OBJECT_ID_TYPE = normalizeStructTag('0x2::object::ID')
+const CANONICAL_TYPE_NAME_TYPE = normalizeStructTag('0x1::type_name::TypeName')
+const CANONICAL_STRING_TYPE = normalizeStructTag('0x1::string::String')
+const CANONICAL_ASCII_STRING_TYPE = normalizeStructTag('0x1::ascii::String')
 
 function unsignedInteger(value: unknown, bits: number): bigint {
   let parsed: bigint
@@ -19,10 +24,11 @@ function unsignedInteger(value: unknown, bits: number): bigint {
 }
 
 export function serializeDynamicFieldName(name: LegacyDynamicFieldName): Uint8Array {
-  switch (name.type) {
+  const normalizedType = typeof name.type === 'string' && name.type.includes('::') ? normalizeStructTag(name.type) : name.type
+  switch (normalizedType) {
     case 'address':
       return bcs.Address.serialize(validateSuiAddress(name.value as string, 'dynamic field address')).toBytes()
-    case '0x2::object::ID':
+    case CANONICAL_OBJECT_ID_TYPE:
       return bcs.Address.serialize(validateSuiObjectId(name.value as string, 'dynamic field object ID')).toBytes()
     case 'u8':
       return bcs
@@ -45,7 +51,14 @@ export function serializeDynamicFieldName(name: LegacyDynamicFieldName): Uint8Ar
       return bcs.u128().serialize(unsignedInteger(name.value, 128)).toBytes()
     case 'u256':
       return bcs.u256().serialize(unsignedInteger(name.value, 256)).toBytes()
-    case '0x1::type_name::TypeName': {
+    case CANONICAL_STRING_TYPE:
+    case CANONICAL_ASCII_STRING_TYPE: {
+      if (typeof name.value !== 'string') {
+        throw new MagmaRpcError('INVALID_ARGUMENT', 'dynamic field string must be a string')
+      }
+      return bcs.string().serialize(name.value).toBytes()
+    }
+    case CANONICAL_TYPE_NAME_TYPE: {
       const value = name.value as { name?: unknown }
       if (!value || typeof value.name !== 'string' || value.name.length === 0 || value.name.length > 1_024) {
         throw new MagmaRpcError('INVALID_ARGUMENT', 'dynamic field TypeName must contain a non-empty name')

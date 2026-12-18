@@ -1091,11 +1091,13 @@ export class AlmmModule implements IModule {
     }
 
     // adapter new/old bin format
-    let bin_real_ids = []
-    if (fields.bin_count) {
-      bin_real_ids = new Array(fields.bin_count).fill(1).map((_, index) => get_real_id(fields.bin_start + index))
-    } else {
-      bin_real_ids = (fields.bin_ids as number[]).map((id) => get_real_id(id))
+    let bin_real_ids: number[] = []
+    if (fields.bin_count !== undefined && fields.bin_count !== null) {
+      const binCount = Number(fields.bin_count)
+      const binStart = Number(fields.bin_start)
+      bin_real_ids = new Array(binCount).fill(1).map((_, index) => get_real_id(binStart + index))
+    } else if (Array.isArray(fields.bin_ids)) {
+      bin_real_ids = (fields.bin_ids as number[]).map((id) => get_real_id(Number(id)))
     }
     return {
       pos_object_id: getMoveIdValue(fields.id) || object.data.objectId,

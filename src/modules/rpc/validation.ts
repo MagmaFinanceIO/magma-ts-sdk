@@ -19,7 +19,7 @@ function isLoopbackHostname(hostname: string): boolean {
 function isPrivateOrLocalHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (isLoopbackHostname(host)) return true
-  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return true
+  if (host.includes(':') && (/^f[cd][0-9a-f]{0,2}:/.test(host) || host.startsWith('fe80:'))) return true
 
   const parts = host.split('.').map(Number)
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {

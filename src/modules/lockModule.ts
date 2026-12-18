@@ -17,7 +17,7 @@ import {
   getPackagerConfigs,
   Voter,
 } from '../types'
-import { checkInvalidSuiAddress, extractStructTagFromType, getMoveIdValue, getObjectFields } from '../utils'
+import { checkInvalidSuiAddress, extractStructTagFromType, getMoveIdValue, getMoveTypeName, getObjectFields } from '../utils'
 import { IModule } from '../interfaces/IModule'
 import { MagmaClmmSDK } from '../sdk'
 import { TransactionUtil } from '../utils/transaction-util'
@@ -969,12 +969,16 @@ export class LockModule implements IModule {
   }
 
   _getFeeRewards(lock_id: string, fee_tokens: string[], tx: Transaction): Transaction {
-    if (fee_tokens.length % 2 !== 0) {
-      fee_tokens.push(fee_tokens[0])
+    const tokens = Array.from(new Set(fee_tokens.filter(Boolean)))
+    if (tokens.length === 0) {
+      return tx
+    }
+    if (tokens.length % 2 !== 0) {
+      tokens.push(tokens[0])
     }
 
-    for (let i = 0; i + 1 < fee_tokens.length; i += 2) {
-      tx = this._getFeeRewardsInner(lock_id, fee_tokens[i], fee_tokens[i + 1], tx)
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      tx = this._getFeeRewardsInner(lock_id, tokens[i], tokens[i + 1], tx)
     }
 
     return tx
@@ -1009,6 +1013,7 @@ export class LockModule implements IModule {
     }
 
     const poolFeeRewardTokens = new Map<LockID, Map<PoolID, Coin[]>>()
+    const seen = new Set<string>()
     requireSimulationEvents(simulateRes, 'ClaimableVotingFee', 'claimable_voting_fee_rewards').forEach((event: any) => {
       const { lock_id } = event.parsedBcs
 
@@ -1016,15 +1021,23 @@ export class LockModule implements IModule {
         poolFeeRewardTokens.set(lock_id, new Map<PoolID, Coin[]>())
       }
 
-      event.parsedBcs.list.contents.forEach((rewardTokens: any) => {
-        rewardTokens.value.contents.forEach((token: any) => {
-          if (!poolFeeRewardTokens.get(lock_id)?.has(rewardTokens.key.name)) {
-            poolFeeRewardTokens.get(lock_id)?.set(rewardTokens.key.name, [])
+      const entries = event.parsedBcs?.list?.contents ?? event.parsedBcs?.data?.contents ?? []
+      entries.forEach((rewardTokens: any) => {
+        const tokenAddr = getMoveTypeName(rewardTokens.key)
+        ;(rewardTokens.value?.contents ?? []).forEach((poolEntry: any) => {
+          const poolId = poolEntry.key
+          const dedupeKey = `${lock_id}:${poolId}:${tokenAddr}`
+          if (seen.has(dedupeKey)) {
+            return
           }
-          poolFeeRewardTokens.get(lock_id)?.get(rewardTokens.key.name)?.push({
+          seen.add(dedupeKey)
+          if (!poolFeeRewardTokens.get(lock_id)?.has(poolId)) {
+            poolFeeRewardTokens.get(lock_id)?.set(poolId, [])
+          }
+          poolFeeRewardTokens.get(lock_id)?.get(poolId)?.push({
             kind: CoinType.Fee,
-            token_addr: token.key,
-            amount: token.value,
+            token_addr: tokenAddr,
+            amount: poolEntry.value,
           })
         })
       })
@@ -1035,14 +1048,15 @@ export class LockModule implements IModule {
   async getPoolFeeRewards(lock_id: LockID, tokens: string[]) {
     const poolFeeRewardTokens = new Map<string, Map<string, string>>()
 
-    if (tokens.length === 0) {
+    const normalizedTokens = Array.from(new Set(tokens.filter(Boolean)))
+    if (normalizedTokens.length === 0) {
       return poolFeeRewardTokens
     }
-    if (tokens.length % 2 !== 0) {
-      tokens.push(tokens[0])
+    if (normalizedTokens.length % 2 !== 0) {
+      normalizedTokens.push(normalizedTokens[0])
     }
-    for (let i = 0; i + 1 < tokens.length; i += 2) {
-      await this._getPoolFeeRewards(lock_id, tokens[i], tokens[i + 1], poolFeeRewardTokens)
+    for (let i = 0; i + 1 < normalizedTokens.length; i += 2) {
+      await this._getPoolFeeRewards(lock_id, normalizedTokens[i], normalizedTokens[i + 1], poolFeeRewardTokens)
     }
     return poolFeeRewardTokens
   }
@@ -1075,13 +1089,15 @@ export class LockModule implements IModule {
     }
 
     requireSimulationEvents(simulateRes, 'ClaimableVotingFee', 'claimable_voting_fee_rewards').forEach((item: any) => {
-      item.parsedBcs.data.contents.forEach((rewardTokens: any) => {
-        if (!poolFeeRewardTokens.has(rewardTokens.key.name)) {
-          poolFeeRewardTokens.set(rewardTokens.key.name, new Map<string, string>())
+      const entries = item.parsedBcs?.data?.contents ?? item.parsedBcs?.list?.contents ?? []
+      entries.forEach((rewardTokens: any) => {
+        const tokenName = getMoveTypeName(rewardTokens.key)
+        if (!poolFeeRewardTokens.has(tokenName)) {
+          poolFeeRewardTokens.set(tokenName, new Map<string, string>())
         }
 
-        rewardTokens.value.contents.forEach((token: any) => {
-          poolFeeRewardTokens.get(rewardTokens.key.name)?.set(token.key, token.value)
+        ;(rewardTokens.value?.contents ?? []).forEach((token: any) => {
+          poolFeeRewardTokens.get(tokenName)?.set(token.key, token.value)
         })
       })
     })
@@ -1166,6 +1182,7 @@ export class LockModule implements IModule {
     }
 
     const poolBribeRewardTokens = new Map<LockID, Map<PoolID, Coin[]>>()
+    const seen = new Set<string>()
     requireSimulationEvents(simulateRes, 'ClaimableVotingBribes', 'claimable_voting_bribes').forEach((event: any) => {
       const { lock_id } = event.parsedBcs
 
@@ -1173,15 +1190,23 @@ export class LockModule implements IModule {
         poolBribeRewardTokens.set(lock_id, new Map<PoolID, Coin[]>())
       }
 
-      event.parsedBcs.list.contents.forEach((rewardTokens: any) => {
-        rewardTokens.value.contents.forEach((token: any) => {
-          if (!poolBribeRewardTokens.get(lock_id)?.has(rewardTokens.key.name)) {
-            poolBribeRewardTokens.get(lock_id)?.set(rewardTokens.key.name, [])
+      const entries = event.parsedBcs?.list?.contents ?? event.parsedBcs?.data?.contents ?? []
+      entries.forEach((rewardTokens: any) => {
+        const tokenAddr = getMoveTypeName(rewardTokens.key)
+        ;(rewardTokens.value?.contents ?? []).forEach((poolEntry: any) => {
+          const poolId = poolEntry.key
+          const dedupeKey = `${lock_id}:${poolId}:${tokenAddr}`
+          if (seen.has(dedupeKey)) {
+            return
           }
-          poolBribeRewardTokens.get(lock_id)?.get(rewardTokens.key.name)?.push({
+          seen.add(dedupeKey)
+          if (!poolBribeRewardTokens.get(lock_id)?.has(poolId)) {
+            poolBribeRewardTokens.get(lock_id)?.set(poolId, [])
+          }
+          poolBribeRewardTokens.get(lock_id)?.get(poolId)?.push({
             kind: CoinType.Incentive,
-            token_addr: token.key,
-            amount: token.value,
+            token_addr: tokenAddr,
+            amount: poolEntry.value,
           })
         })
       })
@@ -1247,13 +1272,15 @@ export class LockModule implements IModule {
     }
 
     requireSimulationEvents(simulateRes, 'ClaimableVotingBribes', 'claimable_voting_bribes').forEach((item: any) => {
-      item.parsedBcs.data.contents.forEach((rewardTokens: any) => {
-        if (!poolBribeRewardTokens.has(rewardTokens.key.name)) {
-          poolBribeRewardTokens.set(rewardTokens.key.name, new Map<string, string>())
+      const entries = item.parsedBcs?.data?.contents ?? item.parsedBcs?.list?.contents ?? []
+      entries.forEach((rewardTokens: any) => {
+        const tokenName = getMoveTypeName(rewardTokens.key)
+        if (!poolBribeRewardTokens.has(tokenName)) {
+          poolBribeRewardTokens.set(tokenName, new Map<string, string>())
         }
 
-        rewardTokens.value.contents.forEach((token: any) => {
-          poolBribeRewardTokens.get(rewardTokens.key.name)?.set(token.key, token.value)
+        ;(rewardTokens.value?.contents ?? []).forEach((token: any) => {
+          poolBribeRewardTokens.get(tokenName)?.set(token.key, token.value)
         })
       })
     })

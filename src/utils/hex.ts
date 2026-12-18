@@ -1,4 +1,4 @@
-// eslint-disable-next-line import/no-import-module-exports
+import { fromHex, toHex } from '@mysten/sui/utils'
 import { ClmmpoolsError, TypesErrorCode } from '../errors/errors'
 
 const HEX_REGEXP = /^[-+]?[0-9A-Fa-f]+\.?[0-9A-Fa-f]*?$/
@@ -50,37 +50,42 @@ function padHexEven(hex: string): string {
   return hex.length % 2 === 1 ? `0${hex}` : hex
 }
 
-function numberToBuffer(value: number): Buffer {
-  const hex = Math.trunc(value).toString(16)
-  return Buffer.from(padHexEven(hex), 'hex')
-}
-
-export function toBuffer(v: any): Buffer {
-  if (!Buffer.isBuffer(v)) {
-    if (Array.isArray(v)) {
-      v = Buffer.from(v)
-    } else if (typeof v === 'string') {
-      if (isPrefixedHexString(v)) {
-        v = Buffer.from(padHexEven(removeHexPrefix(v)), 'hex')
-      } else {
-        v = Buffer.from(v)
-      }
-    } else if (typeof v === 'number') {
-      v = numberToBuffer(v)
-    } else if (v === null || v === undefined) {
-      v = Buffer.allocUnsafe(0)
-    } else if (v.toArray) {
-      // converts a BN to a Buffer
-      v = Buffer.from(v.toArray())
-    } else {
-      throw new ClmmpoolsError(`Invalid type`, TypesErrorCode.InvalidType)
-    }
+function numberToBytes(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new ClmmpoolsError(`Invalid non-negative integer: ${value}`, TypesErrorCode.InvalidType)
   }
-  return v
+  const hex = value.toString(16)
+  return fromHex(padHexEven(hex))
 }
 
-export function bufferToHex(buffer: Buffer): string {
-  return addHexPrefix(toBuffer(buffer).toString('hex'))
+export function toBuffer(v: any): Uint8Array {
+  if (v instanceof Uint8Array) {
+    return v
+  }
+  if (Array.isArray(v)) {
+    return Uint8Array.from(v)
+  }
+  if (typeof v === 'string') {
+    if (isPrefixedHexString(v)) {
+      return fromHex(padHexEven(removeHexPrefix(v)))
+    }
+    return new TextEncoder().encode(v)
+  }
+  if (typeof v === 'number') {
+    return numberToBytes(v)
+  }
+  if (v === null || v === undefined) {
+    return new Uint8Array(0)
+  }
+  if (typeof v.toArray === 'function') {
+    // converts a BN to a Uint8Array
+    return Uint8Array.from(v.toArray())
+  }
+  throw new ClmmpoolsError(`Invalid type`, TypesErrorCode.InvalidType)
+}
+
+export function bufferToHex(buffer: Uint8Array): string {
+  return addHexPrefix(toHex(toBuffer(buffer)))
 }
 /**
  * '\x02\x00\x00\x00' to 2

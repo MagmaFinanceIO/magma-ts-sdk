@@ -1,18 +1,25 @@
 import { jest } from '@jest/globals'
 import BN from 'bn.js'
 import BaseDecimal from 'decimal.js'
+import { bcs } from '@mysten/sui/bcs'
+import { Transaction } from '@mysten/sui/transactions'
 import { toBase64 } from '@mysten/sui/utils'
 import { initMainnetSDK, clmmMainnet } from '../src/config/mainnet'
 import { initTestnetSDK, clmmTestnet } from '../src/config/testnet'
 import { estPoolAPR, estPositionAPRWithDeltaMethod } from '../src/math/apr'
+import { autoFillXByWeight, autoFillYByWeight, toAmountBothSide } from '../src/math/almmWeightToAmounts'
+import { ClmmPoolUtil, computeSwapStep } from '../src/math/clmm'
+import { Percentage } from '../src/math/percentage'
 import { MathUtil } from '../src/math/utils'
 import { TickMath } from '../src/math/tick'
 import { BinMath } from '../src/math/bin'
+import { serializeDynamicFieldName } from '../src/modules/rpc/dynamicFieldAdapter'
 import { toLegacyObjectResponse } from '../src/modules/rpc/objectAdapter'
+import { validateEndpoint } from '../src/modules/rpc/validation'
 import { RpcModule } from '../src/modules/rpcModule'
 import { buildTickData } from '../src/utils/common'
 import { TxBlock } from '../src/utils/tx-block'
-import { toBuffer } from '../src/utils/hex'
+import { bufferToHex, toBuffer } from '../src/utils/hex'
 import { d, fromDecimalsAmount, toDecimalsAmount } from '../src/utils/numbers'
 import { TransactionUtil } from '../src/utils/transaction-util'
 
@@ -241,8 +248,9 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
       content: bytes,
     } as any)
     expect((legacy.data?.bcs as any)?.bcsBytes).toBe(toBase64(bytes))
-    expect(toBuffer('0x0a0b').toString('hex')).toBe('0a0b')
-    expect(toBuffer(255).toString('hex')).toBe('ff')
+    expect(bufferToHex(toBuffer('0x0a0b'))).toBe('0x0a0b')
+    expect(bufferToHex(toBuffer(255))).toBe('0xff')
+    expect(() => toBuffer(-1)).toThrow()
   })
 
   test('RpcModule rejects unsupported MoveModule/Package-only filter and maps dynamic field name/objectType', async () => {
@@ -328,5 +336,262 @@ describe('magma-ts-sdk v2.0.2 regression audit', () => {
         slippage: 0.01,
       } as any)
     ).rejects.toThrow('canonical CLMM order')
+  })
+
+  test('buildCoinForAmount splits non-SUI coins accurately above Number.MAX_SAFE_INTEGER', () => {
+    const tx = new Transaction()
+    const amount = 9_007_199_254_740_992n // 2^53
+    const balance = 9_007_199_254_740_993n // 2^53 + 1 (same IEEE-754 float as amount!)
+    const built = TransactionUtil.buildCoinForAmount(
+      tx,
+      [{ coinAddress: USDC, coinObjectId: POOL_ID, balance }],
+      amount,
+      USDC,
+      false,
+      true
+    )
+    const splitCmds = tx.getData().commands.filter((cmd: any) => cmd.$kind === 'SplitCoins')
+    expect(splitCmds).toHaveLength(1)
+    expect(built.originalSplitedCoin).toBeDefined()
+    expect(built.tragetCoinAmount).toBe(balance.toString())
+  })
+
+  test('fixSwapParams converts preswap string to BN and preserves gas-adjusted amount_limit for exact-out', async () => {
+    const sdk = initMainnetSDK()
+    sdk.Swap.preswap = jest.fn(async () => ({
+      estimatedAmountIn: '900',
+      estimatedAmountOut: '500',
+    })) as any
+
+    const exactIn = await TransactionUtil.fixSwapParams(
+      sdk,
+      {
+        pool_id: POOL_ID,
+        coinTypeA: SUI,
+        coinTypeB: USDC,
+        a2b: true,
+        by_amount_in: true,
+        amount: '950',
+        amount_limit: '9999',
+      },
+      {
+        byAmountIn: true,
+        slippage: Percentage.fromDecimal(d(1)), // 1%
+        decimalsA: 9,
+        decimalsB: 6,
+        swapTicks: [],
+        currentPool: { current_sqrt_price: '1', coinTypeA: SUI, coinTypeB: USDC } as any,
+      }
+    )
+    expect(exactIn.amount_limit).toBe('495')
+
+    const exactOut = await TransactionUtil.fixSwapParams(
+      sdk,
+      {
+        pool_id: POOL_ID,
+        coinTypeA: SUI,
+        coinTypeB: USDC,
+        a2b: true,
+        by_amount_in: false,
+        amount: '600',
+        amount_limit: '950',
+      },
+      {
+        byAmountIn: false,
+        slippage: Percentage.fromDecimal(d(1)),
+        decimalsA: 9,
+        decimalsB: 6,
+        swapTicks: [],
+        currentPool: { current_sqrt_price: '1', coinTypeA: SUI, coinTypeB: USDC } as any,
+      }
+    )
+    expect(exactOut.amount_limit).toBe('950')
+    expect(exactOut.amount).toBe('500')
+  })
+
+  test('collectFeeTransactionPayload does not mint orphan zero coins when inputCoinA/B are provided', async () => {
+    const sdk = initMainnetSDK()
+    sdk.senderAddress = VALID_ADDR
+    const tx = new Transaction()
+    const [coinA] = tx.splitCoins(tx.gas, [100])
+    const [coinB] = tx.splitCoins(tx.gas, [200])
+    await sdk.Position.collectFeeTransactionPayload(
+      {
+        pool_id: POOL_ID,
+        pos_id: POS_ID,
+        coinTypeA: SUI,
+        coinTypeB: USDC,
+      },
+      tx,
+      coinA,
+      coinB
+    )
+    const zeroCalls = tx
+      .getData()
+      .commands.filter((cmd: any) => cmd.$kind === 'MoveCall' && cmd.MoveCall.function === 'zero')
+    expect(zeroCalls).toHaveLength(0)
+  })
+
+  test('LockModule._parseFeeRewards supports both list/data schemas and keys by PoolID', async () => {
+    const sdk = initMainnetSDK()
+    sdk.fullClient.devInspectTransactionBlock = jest.fn(async () => ({
+      error: null,
+      events: [
+        {
+          type: '0x1::voter::ClaimableVotingFee',
+          parsedBcs: {
+            lock_id: POS_ID,
+            data: {
+              contents: [
+                {
+                  key: { name: SUI },
+                  value: {
+                    contents: [{ key: POOL_ID, value: '12345' }],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    })) as any
+
+    const parsed = await sdk.Lock._parseFeeRewards(new Transaction())
+    const poolCoins = parsed.get(POS_ID)?.get(POOL_ID)
+    expect(poolCoins).toHaveLength(1)
+    expect(poolCoins?.[0].token_addr).toBe(SUI)
+    expect(poolCoins?.[0].amount).toBe('12345')
+  })
+
+  test('RpcModule rejects non-redundant MatchAll, clamps negative net gas, and decodes extended dynamic field names', async () => {
+    const mockGrpc: any = {
+      listOwnedObjects: jest.fn(),
+      simulateTransaction: jest.fn(async () => ({
+        $kind: 'Transaction',
+        commandResults: [],
+        Transaction: {
+          status: { success: true, error: null },
+          effects: {
+            status: { success: true, error: null },
+            gasUsed: { computationCost: '100', storageCost: '200', storageRebate: '5000' },
+          },
+          events: [],
+        },
+      })),
+      listDynamicFields: jest.fn(async () => ({
+        dynamicFields: [
+          {
+            $kind: 'DynamicField',
+            fieldId: POOL_ID,
+            valueType: 'u64',
+            name: {
+              type: '0x0000000000000000000000000000000000000000000000000000000000000001::string::String',
+              bcs: bcs.string().serialize('hello').toBytes(),
+            },
+          },
+        ],
+        cursor: null,
+        hasNextPage: false,
+      })),
+    }
+    const rpc = new RpcModule({ network: 'mainnet', client: mockGrpc })
+    await expect(
+      rpc.getOwnedObjectsByPage(VALID_ADDR, {
+        filter: { MatchAll: [{ StructType: SUI }, { Version: '1' }] } as any,
+      })
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_OPERATION' })
+
+    const tx = new Transaction()
+    tx.setSender(VALID_ADDR)
+    expect(await rpc.calculationTxGas(tx)).toBe(0)
+
+    const page = await rpc.getDynamicFields({ parentId: POOL_ID })
+    expect(page.data[0].name.value).toBe('hello')
+  })
+
+  test('serializeDynamicFieldName accepts padded canonical IDs and validateEndpoint allows fc/fd domains', () => {
+    const paddedIdBytes = serializeDynamicFieldName({
+      type: '0x0000000000000000000000000000000000000000000000000000000000000002::object::ID',
+      value: POOL_ID,
+    })
+    expect(paddedIdBytes).toHaveLength(32)
+    expect(validateEndpoint('https://fdrpc.sui.io')).toBe('https://fdrpc.sui.io/')
+    expect(() => validateEndpoint('https://[fd00::1]/')).toThrow(/Private and loopback/)
+  })
+
+  test('CLMM computeSwapStep zero liquidity, updateFeeRate subtraction, ALMM weight guards, and APR scaling', () => {
+    const step = computeSwapStep(new BN('1000'), new BN('900'), new BN(0), new BN('100'), new BN('2500'), true)
+    expect(step.amountIn.toString()).toBe('0')
+    expect(step.nextSqrtPrice.toString()).toBe('900')
+
+    const clmm: any = {
+      liquidity: new BN('1000000'),
+      feeProtocolCoinA: new BN(0),
+      feeProtocolCoinB: new BN(0),
+      feeGrowthGlobalA: new BN(0),
+      feeGrowthGlobalB: new BN(0),
+    }
+    ClmmPoolUtil.updateFeeRate(clmm, new BN('10000'), 0, 200000, true)
+    expect(clmm.feeGrowthGlobalA.gt(new BN(0))).toBe(true)
+
+    expect(autoFillYByWeight(10, 10, new BN(1000), new BN(0), new BN(0), [{ binId: 9, weight: 1_000_000 }]).toString()).toBe('0')
+    expect(autoFillXByWeight(10, 10, new BN(1000), new BN(0), new BN(0), [{ binId: 11, weight: 1_000_000 }]).toString()).toBe('0')
+    expect(toAmountBothSide(10, 10, new BN(1000), new BN(1000), new BN(0), new BN(0), [])).toEqual([])
+
+    // Realistic small deposit ($100) must produce finite non-zero APR (no 2^128 Q64 mismatch)
+    const smallDepositApr = estPositionAPRWithDeltaMethod(
+      0,
+      -1000,
+      1000,
+      new BN('18446744073709551616'),
+      new BN('1000000000000'),
+      6,
+      6,
+      9,
+      9,
+      9,
+      2500,
+      '100',
+      '100',
+      new BN('10000000000'),
+      new BN('10000000000'),
+      '100000',
+      '0',
+      '0',
+      '0',
+      '1',
+      '1',
+      '1',
+      '1',
+      '1'
+    )
+    expect(smallDepositApr.feeAPR.gt(0)).toBe(true)
+    expect(smallDepositApr.feeAPR.isFinite()).toBe(true)
+  })
+
+  test('getOwnerCoinAssetsForTypes deduplicates short and padded coin types and Almm.buildPosition handles bin_count=0', async () => {
+    const sdk = initMainnetSDK()
+    const spy = jest.spyOn(sdk, 'getOwnerCoinAssets').mockResolvedValue([])
+    await sdk.getOwnerCoinAssetsForTypes(VALID_ADDR, ['0x2::sui::SUI', SUI])
+    expect(spy).toHaveBeenCalledTimes(1)
+    spy.mockRestore()
+
+    const pos = (sdk.Almm as any).buildPosition({
+      data: {
+        objectId: POS_ID,
+        owner: { AddressOwner: VALID_ADDR },
+        content: {
+          dataType: 'moveObject',
+          type: '0x1::position::Position',
+          fields: {
+            id: { id: POS_ID },
+            pair_id: POOL_ID,
+            bin_count: 0,
+            bin_start: 100,
+          },
+        },
+      },
+    } as any)
+    expect(pos.bin_real_ids).toEqual([])
   })
 })

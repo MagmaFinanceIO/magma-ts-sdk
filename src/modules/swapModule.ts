@@ -283,7 +283,7 @@ export class SwapModule implements IModule {
       estimatedAmountIn,
       estimatedAmountOut: data.amount_out,
       estimatedEndSqrtPrice: data.after_sqrt_price,
-      estimatedStartSqrtPrice: data.step_results[0].current_sqrt_price,
+      estimatedStartSqrtPrice: data.step_results?.[0]?.current_sqrt_price ?? data.after_sqrt_price,
       estimatedFeeAmount: data.fee_amount,
       isExceed: data.is_exceed,
       amount: params.amount,

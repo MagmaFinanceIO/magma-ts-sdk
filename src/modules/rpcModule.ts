@@ -1,5 +1,6 @@
+import { bcs } from '@mysten/sui/bcs'
 import { SuiGrpcClient } from '@mysten/sui/grpc'
-import { toHex } from '@mysten/sui/utils'
+import { normalizeStructTag, normalizeSuiAddress, parseStructTag, toHex } from '@mysten/sui/utils'
 import type { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
 import type { Secp256k1Keypair } from '@mysten/sui/keypairs/secp256k1'
 import type {
@@ -113,6 +114,11 @@ function requireSuccessfulTransactionResult(result: unknown): any {
  * the Magma modules. JSON-RPC is optional and is consulted only for APIs that do
  * not exist in gRPC (currently queryEventsByPage).
  */
+const CANONICAL_OBJECT_ID_TYPE = normalizeStructTag('0x2::object::ID')
+const CANONICAL_STRING_TYPE = normalizeStructTag('0x1::string::String')
+const CANONICAL_ASCII_STRING_TYPE = normalizeStructTag('0x1::ascii::String')
+const CANONICAL_TYPE_NAME_TYPE = normalizeStructTag('0x1::type_name::TypeName')
+
 function decodeDynamicFieldNameValue(name: any): any {
   if (!name || name.value !== undefined) {
     return name
@@ -121,13 +127,38 @@ function decodeDynamicFieldNameValue(name: any): any {
   if (!(bcsBytes instanceof Uint8Array)) {
     return name
   }
-  const typeStr = typeof name.type === 'string' ? name.type : ''
-  if (bcsBytes.length === 32 && (typeStr === 'address' || typeStr.endsWith('::object::ID') || typeStr === '0x2::object::ID')) {
-    return { ...name, value: `0x${toHex(bcsBytes)}` }
-  }
-  if (bcsBytes.length === 8 && typeStr === 'u64') {
-    const view = new DataView(bcsBytes.buffer, bcsBytes.byteOffset, bcsBytes.byteLength)
-    return { ...name, value: view.getBigUint64(0, true).toString() }
+  const rawType = typeof name.type === 'string' ? name.type : ''
+  const normalizedType = rawType.includes('::') ? normalizeStructTag(rawType) : rawType
+  try {
+    if (bcsBytes.length === 32 && (normalizedType === 'address' || normalizedType === CANONICAL_OBJECT_ID_TYPE)) {
+      return { ...name, value: `0x${toHex(bcsBytes)}` }
+    }
+    if (normalizedType === 'u8' && bcsBytes.length === 1) {
+      return { ...name, value: bcs.u8().parse(bcsBytes) }
+    }
+    if (normalizedType === 'u16' && bcsBytes.length === 2) {
+      return { ...name, value: bcs.u16().parse(bcsBytes) }
+    }
+    if (normalizedType === 'u32' && bcsBytes.length === 4) {
+      return { ...name, value: bcs.u32().parse(bcsBytes) }
+    }
+    if (normalizedType === 'u64' && bcsBytes.length === 8) {
+      return { ...name, value: bcs.u64().parse(bcsBytes) }
+    }
+    if (normalizedType === 'u128' && bcsBytes.length === 16) {
+      return { ...name, value: bcs.u128().parse(bcsBytes) }
+    }
+    if (normalizedType === 'u256' && bcsBytes.length === 32) {
+      return { ...name, value: bcs.u256().parse(bcsBytes) }
+    }
+    if (normalizedType === CANONICAL_STRING_TYPE || normalizedType === CANONICAL_ASCII_STRING_TYPE) {
+      return { ...name, value: bcs.string().parse(bcsBytes) }
+    }
+    if (normalizedType === CANONICAL_TYPE_NAME_TYPE) {
+      return { ...name, value: { name: bcs.string().parse(bcsBytes) } }
+    }
+  } catch {
+    return name
   }
   return name
 }
@@ -141,18 +172,52 @@ function mapDynamicFieldItem(item: any): any {
   }
 }
 
+function isRedundantPredicateForStructType(predicate: any, structType: string): boolean {
+  if (!predicate || typeof predicate !== 'object') {
+    return false
+  }
+  const keys = Object.keys(predicate)
+  if (keys.length !== 1) {
+    return false
+  }
+  const tag = parseStructTag(structType)
+  if (typeof predicate.StructType === 'string') {
+    return normalizeStructTag(predicate.StructType) === normalizeStructTag(structType)
+  }
+  if (typeof predicate.Package === 'string') {
+    return normalizeSuiAddress(predicate.Package) === normalizeSuiAddress(tag.address)
+  }
+  if (predicate.MoveModule && typeof predicate.MoveModule === 'object') {
+    return (
+      typeof predicate.MoveModule.package === 'string' &&
+      normalizeSuiAddress(predicate.MoveModule.package) === normalizeSuiAddress(tag.address) &&
+      predicate.MoveModule.module === tag.module
+    )
+  }
+  return false
+}
+
 function extractSupportedStructTypeFilter(filter: any): string | undefined {
   if (!filter || (typeof filter === 'object' && Object.keys(filter).length === 0)) {
     return undefined
   }
-  const type = filter?.StructType ?? filter?.MatchAll?.find?.((item: any) => item?.StructType)?.StructType
-  if (!type) {
-    throw new MagmaRpcError(
-      'UNSUPPORTED_OPERATION',
-      'getOwnedObjectsByPage on Sui v2 gRPC only supports StructType filters (MoveModule/Package-only filters are not supported)'
-    )
+  const keys = Object.keys(filter)
+  if (keys.length === 1 && typeof filter.StructType === 'string') {
+    return filter.StructType
   }
-  return type
+  if (keys.length === 1 && Array.isArray(filter.MatchAll)) {
+    const structPred = filter.MatchAll.find((item: any) => item && typeof item.StructType === 'string')
+    if (structPred) {
+      const structType = structPred.StructType as string
+      if (filter.MatchAll.every((item: any) => isRedundantPredicateForStructType(item, structType))) {
+        return structType
+      }
+    }
+  }
+  throw new MagmaRpcError(
+    'UNSUPPORTED_OPERATION',
+    'getOwnedObjectsByPage on Sui v2 gRPC only supports StructType filters (additional predicates or MoveModule/Package-only filters are not supported)'
+  )
 }
 
 export class RpcModule {
@@ -351,7 +416,13 @@ export class RpcModule {
       throw new MagmaRpcError('SIMULATION_FAILED', 'transaction simulation did not return gas usage')
     }
     const { gasUsed } = effects
-    return Number(gasUsed.computationCost) + Number(gasUsed.storageCost) - Number(gasUsed.storageRebate)
+    const computationCost = Number(gasUsed.computationCost)
+    const storageCost = Number(gasUsed.storageCost)
+    const storageRebate = Number(gasUsed.storageRebate ?? 0)
+    if (!Number.isFinite(computationCost) || !Number.isFinite(storageCost) || !Number.isFinite(storageRebate)) {
+      throw new MagmaRpcError('SIMULATION_FAILED', 'transaction simulation returned malformed gas usage')
+    }
+    return Math.max(0, computationCost + storageCost - storageRebate)
   }
 
   async sendTransaction(keypair: Ed25519Keypair | Secp256k1Keypair, tx: Transaction): Promise<LegacyTransactionResult> {
