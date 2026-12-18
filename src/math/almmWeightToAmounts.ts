@@ -54,7 +54,7 @@ export function autoFillYByWeight(
     })
     const kx = totalWeightX.isZero() ? new Decimal(1) : new Decimal(amountX.toString()).div(totalWeightX)
     const amountY = kx.mul(totalWeightY)
-    return new BN(amountY.floor().toString())
+    return new BN(amountY.floor().toFixed(0))
   }
 
   let totalWeightX = new Decimal(0)
@@ -70,7 +70,7 @@ export function autoFillYByWeight(
   })
   const kx = totalWeightX.isZero() ? new Decimal(1) : new Decimal(amountX.toString()).div(totalWeightX)
   const amountY = kx.mul(totalWeightY)
-  return new BN(amountY.floor().toString())
+  return new BN(amountY.floor().toFixed(0))
 }
 
 export function autoFillXByWeight(
@@ -119,7 +119,7 @@ export function autoFillXByWeight(
     })
     const ky = totalWeightY.isZero() ? new Decimal(1) : new Decimal(amountY.toString()).div(totalWeightY)
     const amountX = ky.mul(totalWeightX)
-    return new BN(amountX.floor().toString())
+    return new BN(amountX.floor().toFixed(0))
   }
   let totalWeightX = new Decimal(0)
   let totalWeightY = new Decimal(0)
@@ -134,7 +134,7 @@ export function autoFillXByWeight(
   })
   const ky = totalWeightY.isZero() ? new Decimal(1) : new Decimal(amountY.toString()).div(totalWeightY)
   const amountX = ky.mul(totalWeightX)
-  return new BN(amountX.floor().toString())
+  return new BN(amountX.floor().toFixed(0))
 }
 
 /**
@@ -171,7 +171,7 @@ export function toAmountBidSide(
     }
     return {
       binId: bin.binId,
-      amount: new BN(new Decimal(totalAmount.toString()).mul(new Decimal(bin.weight).div(totalWeight)).floor().toString()),
+      amount: new BN(new Decimal(totalAmount.toString()).mul(new Decimal(bin.weight).div(totalWeight)).floor().toFixed(0)),
     }
   })
 }
@@ -219,7 +219,7 @@ export function toAmountAskSide(
     const weightPerPrice = new Decimal(bin.weight).div(price)
     return {
       binId: bin.binId,
-      amount: new BN(new Decimal(totalAmount.toString()).mul(weightPerPrice).div(totalWeight).floor().toString()),
+      amount: new BN(new Decimal(totalAmount.toString()).mul(weightPerPrice).div(totalWeight).floor().toFixed(0)),
     }
   })
 }
@@ -322,7 +322,7 @@ export function toAmountBothSide(
         return {
           binId: bin.binId,
           amountX: new BN(0),
-          amountY: new BN(amount.floor().toString()),
+          amountY: new BN(amount.floor().toFixed(0)),
         }
       }
       if (bin.binId > activeId) {
@@ -331,7 +331,7 @@ export function toAmountBothSide(
         const amount = k.mul(weighPerPrice)
         return {
           binId: bin.binId,
-          amountX: new BN(amount.floor().toString()),
+          amountX: new BN(amount.floor().toFixed(0)),
           amountY: new BN(0),
         }
       }
@@ -340,8 +340,8 @@ export function toAmountBothSide(
       const amountYActiveBin = k.mul(wy0)
       return {
         binId: bin.binId,
-        amountX: new BN(amountXActiveBin.floor().toString()),
-        amountY: new BN(amountYActiveBin.floor().toString()),
+        amountX: new BN(amountXActiveBin.floor().toFixed(0)),
+        amountY: new BN(amountYActiveBin.floor().toFixed(0)),
       }
     })
   }
@@ -367,7 +367,7 @@ export function toAmountBothSide(
       return {
         binId: bin.binId,
         amountX: new BN(0),
-        amountY: new BN(amount.floor().toString()),
+        amountY: new BN(amount.floor().toFixed(0)),
       }
     }
     const price = getPriceOfBinByBinId(bin.binId, binStep)
@@ -375,7 +375,7 @@ export function toAmountBothSide(
     const amount = k.mul(weighPerPrice)
     return {
       binId: bin.binId,
-      amountX: new BN(amount.floor().toString()),
+      amountX: new BN(amount.floor().toFixed(0)),
       amountY: new BN(0),
     }
   })

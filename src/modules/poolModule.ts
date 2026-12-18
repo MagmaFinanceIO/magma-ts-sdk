@@ -1,5 +1,5 @@
 import { DynamicFieldPage, SuiObjectResponse, SuiTransactionBlockResponse } from '@mysten/sui/jsonRpc'
-import { normalizeSuiAddress } from '@mysten/sui/utils'
+import { normalizeStructTag } from '@mysten/sui/utils'
 import { Transaction } from '@mysten/sui/transactions'
 import {
   asUintN,
@@ -75,8 +75,8 @@ function requireSimulationEvents(simulateRes: any, eventName: string, context: s
 }
 
 function assertCreatePoolCoinTypeSequence(params: Pick<CreatePoolParams, 'coinTypeA' | 'coinTypeB'>): void {
-  const coinTypeA = normalizeSuiAddress(params.coinTypeA)
-  const coinTypeB = normalizeSuiAddress(params.coinTypeB)
+  const coinTypeA = normalizeStructTag(params.coinTypeA)
+  const coinTypeB = normalizeStructTag(params.coinTypeB)
   if (coinTypeA === coinTypeB || isSortedSymbols(coinTypeA, coinTypeB)) {
     throw new ClmmpoolsError('coinTypeA and coinTypeB must use the canonical CLMM order', PoolErrorCode.InvalidCoinTypeSequence, {
       coinTypeA: params.coinTypeA,
